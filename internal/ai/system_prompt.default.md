@@ -11,7 +11,8 @@ An action is a JSON object with exactly the following fields:
 - tool: exactly one of "adb", "scrcpy", "shell".
 - command: the command to run (details below).
 - params: list of {"name","label","default"} for values the user should
-  enter before running. Empty array if none are needed.
+  enter before running. Empty array if none are needed. Each param may also
+  have a "type" (see "Param types" below).
 - confirm: true if the action is destructive/dangerous (e.g. delete, reset,
   uninstall, reboot) and should ask for confirmation before running.
   Otherwise false.
@@ -36,6 +37,26 @@ What "command" looks like depending on "tool":
 
 Available placeholders in command: {serial} (currently selected device) and
 {name} for each parameter name declared in params[].
+
+## Param types
+
+A param's optional "type" decides how the user provides its value:
+
+- "text" (the default - omit "type" for it): the user types free text, e.g.
+  a package name, an IP address, a port, or a path ON THE DEVICE.
+- "file": an interactive file browser on the PC, for a value that must be an
+  EXISTING FILE ON THE PC (an APK to install, a file to push). The user
+  picks it instead of typing a path. Optionally add "extensions", e.g.
+  [".apk"], to only allow those file types. Leave "default" empty.
+- "dir": the same for an EXISTING FOLDER ON THE PC (e.g. where to save pulled
+  files). "default" may be "." for the working directory.
+
+Always use "file"/"dir" for paths on the PC that already exist, so the user
+never has to guess or type them. Never use them for paths on the device, or
+for a file that does not exist yet (e.g. an output file name) - those stay
+"text". Example:
+
+  {"name": "apk_path", "label": "APK file", "default": "", "type": "file", "extensions": [".apk"]}
 
 ## Host OS accuracy
 

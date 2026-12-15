@@ -56,7 +56,7 @@ func newAICmd() *cobra.Command {
 			if len(action.Params) > 0 {
 				fmt.Fprintln(out, "  params:")
 				for _, p := range action.Params {
-					fmt.Fprintf(out, "    - %s (%s), default=%q\n", p.Name, p.Label, p.Default)
+					fmt.Fprintf(out, "    - %s (%s), default=%q%s\n", p.Name, p.Label, p.Default, paramTypeSuffix(p))
 				}
 			}
 
@@ -83,4 +83,14 @@ func newAICmd() *cobra.Command {
 
 	cmd.Flags().BoolVar(&yes, "yes", false, "Save without confirmation")
 	return cmd
+}
+
+// paramTypeSuffix is ", type=file" for a file/folder param and nothing for
+// the (default) text kind, so the proposal preview only mentions it when it
+// matters.
+func paramTypeSuffix(p actions.Param) string {
+	if p.IsPicker() {
+		return ", type=" + string(p.Type)
+	}
+	return ""
 }

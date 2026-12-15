@@ -382,7 +382,13 @@ func (m Model) View() string {
 	case screenDeviceSelect:
 		out = m.viewDeviceSelect()
 	case screenDashboard, screenParamForm, screenConfirm, screenRunner:
-		out = m.viewDashboardCluster()
+		if m.current == screenParamForm && m.paramForm.browsing {
+			// The file browser for a file/folder param takes over the whole
+			// terminal instead of living in the right pane (long paths).
+			out = m.viewParamFormBrowser()
+		} else {
+			out = m.viewDashboardCluster()
+		}
 	case screenAI:
 		out = m.viewAI()
 	case screenRecover:

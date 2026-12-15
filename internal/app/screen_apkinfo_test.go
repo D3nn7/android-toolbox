@@ -448,3 +448,33 @@ func TestAPKInfoRenderResultIncludesKeyFields(t *testing.T) {
 		}
 	}
 }
+
+// TestAPKInfoOpeningAFolderShowsNoWrongFileTypeWarning is a regression test:
+// with DirAllowed on, filepicker re-checks its stale pre-navigation listing
+// after enter has opened a folder and reports it as a disallowed file, which
+// showed "Only .apk files can be selected." for every folder entered.
+func TestAPKInfoOpeningAFolderShowsNoWrongFileTypeWarning(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "zzz.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := newTestAPKInfoModel(t)
+	selectAPKInDir(t, &m.apkInfo.picker, dir)
+
+	updated, _ := m.updateAPKInfoPicking(tea.KeyMsg{Type: tea.KeyEnter}) // opens "sub"
+	m = updated.(Model)
+
+	if got, want := m.apkInfo.picker.CurrentDirectory, filepath.Join(dir, "sub"); got != want {
+		t.Fatalf("expected enter on a folder to open it, picker is at %q want %q", got, want)
+	}
+	if m.apkInfo.status != "" {
+		t.Fatalf("opening a folder must not show a warning, got %q", m.apkInfo.status)
+	}
+	if m.apkInfo.stage != apkInfoPicking {
+		t.Fatalf("opening a folder must stay in the picking stage, got %v", m.apkInfo.stage)
+	}
+}

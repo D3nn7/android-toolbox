@@ -12,12 +12,42 @@ const (
 	ToolShell  Tool = "shell"
 )
 
+// ParamType says how the TUI collects a param's value.
+type ParamType string
+
+const (
+	// ParamText (also the meaning of an empty Type) is free text typed into
+	// an input field - the original and still default behavior.
+	ParamText ParamType = "text"
+	// ParamFile opens an interactive file browser on this PC so the user
+	// picks an existing file instead of typing/guessing its path.
+	ParamFile ParamType = "file"
+	// ParamDir is ParamFile's counterpart for an existing folder on this PC
+	// (e.g. a download destination).
+	ParamDir ParamType = "dir"
+)
+
 // Param describes a single user-supplied value an action's command can
 // reference as "{name}".
 type Param struct {
 	Name    string `yaml:"name" validate:"required,alphanum"`
 	Label   string `yaml:"label"`
 	Default string `yaml:"default"`
+	// Type selects how the value is collected: "" / "text" (default) is a
+	// plain text field, "file" / "dir" an interactive browser for a local
+	// file / folder. Only describes the *local* PC - a path on the device
+	// can't be browsed this way and stays text.
+	Type ParamType `yaml:"type,omitempty"`
+	// Extensions restricts a "file" param's browser to files with one of
+	// these suffixes (e.g. [".apk"]), matched case-insensitively. Empty
+	// allows every file. Ignored for other types.
+	Extensions []string `yaml:"extensions,omitempty"`
+}
+
+// IsPicker reports whether the TUI collects this param through a file/folder
+// browser rather than a text field.
+func (p Param) IsPicker() bool {
+	return p.Type == ParamFile || p.Type == ParamDir
 }
 
 // Action is one entry in actions.yaml.

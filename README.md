@@ -267,9 +267,31 @@ that may contain spaces (paths, package names):
 params:
   - name: apk_path
     label: "Path to the APK file"
-    default: ""
+    type: file
+    extensions: [".apk"]
 command: 'install -r "{apk_path}"'
 ```
+
+**Param `type`** (optional) decides how the value is collected:
+
+| Value | Effect |
+|---|---|
+| `text` *(default)* | Free text field |
+| `file` | Interactive file browser on this PC - pick an existing file instead of typing its path. Optional `extensions: [".apk"]` greys out and rejects other files (case-insensitive) |
+| `dir` | The same for an existing folder on this PC (e.g. a download destination): `enter` opens a folder, `s` takes the folder currently shown |
+
+A form that starts with an empty `file`/`dir` field opens the browser
+straight away (like the APK Info tool); `esc` goes up one folder and, back at
+the start, returns to the form. The action can't run while such a field is
+still empty. `default` pre-selects a value only if it names an existing
+file/folder (`.` for a `dir` means the working directory). Paths on the
+*device* can't be browsed this way and stay `text`.
+
+The built-in actions (Install APK, Push File, Pull File's destination) use
+these types. If your `actions.yaml` was seeded before that, they still get
+the browser: a built-in action's param without a `type` inherits the shipped
+one at load time (your file isn't rewritten; an explicit `type: text` is
+respected).
 
 After saving the file, it's reloaded on the next start (or as soon as the
 action list is opened again). Invalid individual entries are reported by

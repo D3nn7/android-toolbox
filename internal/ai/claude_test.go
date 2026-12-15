@@ -89,3 +89,24 @@ func TestBuildUserPromptOmitsExistingIDsWhenEditingAnAction(t *testing.T) {
 		t.Fatalf("expected the unrelated existing-IDs list to be skipped once an existing action is being edited, got: %s", prompt)
 	}
 }
+
+func TestActionDraftCarriesParamTypeAndExtensions(t *testing.T) {
+	draft, err := parseActionDraft(`{"id":"install-x","name":"Install X","tool":"adb","command":"install \"{apk}\"",
+		"params":[{"name":"apk","label":"APK","default":"","type":"file","extensions":[".apk"]},{"name":"pkg","label":"Package","default":""}]}`)
+	if err != nil {
+		t.Fatalf("parseActionDraft: %v", err)
+	}
+
+	a := draft.ToAction()
+	if a.Params[0].Type != actions.ParamFile || len(a.Params[0].Extensions) != 1 || a.Params[0].Extensions[0] != ".apk" {
+		t.Fatalf("expected the file param's type/extensions to survive ToAction, got %+v", a.Params[0])
+	}
+	if a.Params[1].Type != "" {
+		t.Fatalf("a param without a type must stay untyped (text), got %+v", a.Params[1])
+	}
+
+	back := ActionDraftFromAction(a)
+	if back.Params[0].Type != "file" || back.Params[0].Extensions[0] != ".apk" {
+		t.Fatalf("expected the type/extensions to survive ActionDraftFromAction, got %+v", back.Params[0])
+	}
+}

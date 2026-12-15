@@ -80,7 +80,10 @@ func apkInfoResultViewportHeight(totalHeight int) int {
 func newAPKInfoScreen(m Model) apkInfoScreen {
 	fp := filepicker.New()
 	fp.AllowedTypes = []string{".apk"}
-	fp.DirAllowed = true
+	// DirAllowed stays false: folders can be opened regardless, and enabling
+	// it makes filepicker report every folder that's opened as a (disallowed)
+	// file selection - a spurious "only .apk files" warning on each one.
+	fp.DirAllowed = false
 	fp.FileAllowed = true
 	fp.Styles = androidFilePickerStyles()
 	// Seeded from the already-known terminal size rather than waiting for

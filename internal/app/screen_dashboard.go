@@ -369,7 +369,9 @@ func (m Model) dispatchAction(a actions.Action) (tea.Model, tea.Cmd) {
 	if len(a.Params) > 0 {
 		m.paramForm = newParamFormScreen(a)
 		m.current = screenParamForm
-		return m, nil
+		// An action that starts with an empty file/folder field (Install
+		// APK, Push File) goes straight into the browser.
+		return m.browseIfUnpicked()
 	}
 	if a.Confirm {
 		m.confirm = newConfirmScreen(a, nil, m.text, m.huhTheme, m.rightPaneContentWidth())

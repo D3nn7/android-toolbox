@@ -320,7 +320,7 @@ func (m Model) viewAI() string {
 		fmt.Fprintf(&b, "id:           %s\nname:         %s\ndescription:  %s\ncategory:     %s\ntool:         %s\ncommand:      %s\nconfirm:      %v\ninteractive:  %v\n",
 			a.ID, a.Name, a.Description, a.Category, a.Tool, a.Command, a.Confirm, a.Interactive)
 		for _, p := range a.Params {
-			fmt.Fprintf(&b, "param:        %s (%s), default=%q\n", p.Name, p.Label, p.Default)
+			fmt.Fprintf(&b, "param:        %s (%s), default=%q%s\n", p.Name, p.Label, p.Default, paramTypeSuffix(p))
 		}
 		if m.ai.saveErr != nil {
 			b.WriteString("\n" + m.styles.Error.Render(m.ai.saveErr.Error()))
@@ -336,6 +336,17 @@ func (m Model) viewAI() string {
 		}
 		return title + "\n\n" + m.styles.OK.Render(fmt.Sprintf(savedFmt, m.ai.draft.ID)) + "\n\n" +
 			m.styles.Subtle.Render(footer)
+	}
+	return ""
+}
+
+// paramTypeSuffix is ", type=file" for a file/folder param and nothing for
+// the (default) text kind, so the proposal preview only mentions it when it
+// matters. Mirrors cmd/android-toolbox's copy (internal/app can't import a
+// cmd/ package).
+func paramTypeSuffix(p actions.Param) string {
+	if p.IsPicker() {
+		return ", type=" + string(p.Type)
 	}
 	return ""
 }

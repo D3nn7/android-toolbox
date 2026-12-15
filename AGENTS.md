@@ -148,6 +148,29 @@ failing the whole file (see `ActionSet.Invalid`). See the README's
 ["Extending actions"](README.md#extending-actions-actionsyaml) section for
 the field-level contract (`tool`/`command`/`params`/`confirm`/`interactive`/`format`/`live_preview`).
 
+### Param types (`text` / `file` / `dir`)
+
+`actions.Param.Type` makes the param form collect a *local* path through an
+interactive file browser (`internal/app/filebrowser.go`, opened from
+`screen_paramform.go`) instead of a text field. Two non-obvious decisions:
+
+- **Built-in params inherit their `type` at load time**
+  (`actions.inheritBuiltinParamTypes`, called from `Load`). `actions.yaml` is
+  seeded from the embedded default exactly once, so without this anyone who
+  installed before Install APK/Push/Pull gained a `type` would never get the
+  browser. Only built-in IDs are touched, only params whose `type` is empty
+  (an explicit `type: text` wins), and the file on disk isn't rewritten -
+  the same "overlay at runtime, never write back" approach as
+  `action_translations.go`. Any new built-in `type`/`extensions` in
+  `actions.default.yaml` is picked up the same way.
+- **The browser doesn't use `filepicker.DidSelectFile`/`DirAllowed`.**
+  filepicker re-reads its *stale* pre-navigation listing right after enter
+  has opened a folder, so with `DirAllowed` it reports every opened folder as
+  a disallowed file selection (APK Info showed a bogus "Only .apk files can
+  be selected." on each one until that was fixed). Selection is read from
+  `picker.Path` instead (only ever set for a file enter was pressed on); a
+  folder is chosen with `s`, which takes `CurrentDirectory`.
+
 ## Project layout
 
 ```
