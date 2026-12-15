@@ -385,6 +385,10 @@ func (m Model) viewParamFormBrowser() string {
 		}
 	}
 
+	// A deep path on a narrow terminal would be cut off at the right edge -
+	// i.e. exactly the current folder's name. Cut it from the left instead.
+	folder = ellipsizeLeft(folder, m.width-lipgloss.Width(folderLabel)-1)
+
 	return m.styles.Title.Render(m.text.AppTitle+" - "+f.action.Name) + "\n\n" +
 		m.styles.Highlight.Render(label) + "\n" +
 		m.styles.Subtle.Render(folderLabel+" "+folder) + "\n" +

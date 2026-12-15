@@ -105,10 +105,56 @@ func TestParamFormOpensBrowserStraightAwayForALeadingFileParam(t *testing.T) {
 	if got := m.paramForm.browser.picker.CurrentDirectory; got != home {
 		t.Fatalf("expected the browser to open in the home directory %q, got %q", home, got)
 	}
+	// Wide enough that no temp-dir path (macOS's are very long) gets
+	// shortened - shortening has its own test below.
+	m.width = 500
 	out := m.View()
 	for _, want := range []string{"Install APK", "Path to the APK file", "Folder: " + home} {
 		if !strings.Contains(out, want) {
 			t.Errorf("expected the browser screen to contain %q, got:\n%s", want, out)
+		}
+	}
+}
+
+// A path too long for the terminal is cut from the left, so the current
+// folder's name - the part that matters - stays visible.
+func TestParamFormBrowserShortensALongFolderPathFromTheLeft(t *testing.T) {
+	deep := filepath.Join(t.TempDir(), strings.Repeat("a-long-folder-name", 6), "Downloads")
+	if err := os.MkdirAll(deep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setHome(t, deep)
+
+	m := newParamFormTestModel(t)
+	m.width = 60
+	m = dispatch(t, m, installAction())
+
+	var line string
+	for _, l := range strings.Split(m.viewParamFormBrowser(), "\n") {
+		if strings.Contains(l, m.text.BrowseFolderLabel) {
+			line = l
+		}
+	}
+	if line == "" {
+		t.Fatalf("no folder line in:\n%s", m.viewParamFormBrowser())
+	}
+	if w := lipgloss.Width(line); w > m.width {
+		t.Errorf("folder line is %d cells wide, terminal is %d: %q", w, m.width, line)
+	}
+	if !strings.Contains(line, "…") || !strings.HasSuffix(line, "Downloads") {
+		t.Errorf("expected the path to be cut from the left and still end in Downloads, got %q", line)
+	}
+	// The same for a device path.
+	dev := newFakeDevice()
+	dev.tree["/sdcard/"+strings.Repeat("deep-", 20)] = nil
+	m = newDeviceTestModel(t, dev)
+	m.width = 50
+	a := pullAction()
+	a.Params[0].Default = "/sdcard/" + strings.Repeat("deep-", 20) + "/"
+	m = dispatch(t, m, a)
+	for _, l := range strings.Split(m.viewParamFormBrowser(), "\n") {
+		if strings.Contains(l, m.text.BrowseDeviceFolderLabel) && lipgloss.Width(l) > m.width {
+			t.Errorf("device folder line is %d cells wide, terminal is %d: %q", lipgloss.Width(l), m.width, l)
 		}
 	}
 }
