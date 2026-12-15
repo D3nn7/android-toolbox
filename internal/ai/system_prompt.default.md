@@ -54,6 +54,11 @@ A param's optional "type" decides how the user provides its value:
   a destination folder for a push). Device default paths must be absolute,
   e.g. "/sdcard/Download/".
 - Optional "extensions", e.g. [".apk"], limits which files can be picked.
+- "package": the user picks one of the apps INSTALLED ON THE DEVICE from a
+  filterable list; the value is its package name (e.g. "com.whatsapp"). Use
+  it for any parameter that is the package name of an installed app (force
+  stop, clear data, uninstall, launch, ...) instead of a text field. Leave
+  "default" empty; "location" does not apply.
 
 Always use "file"/"dir"/"path" for paths that already exist, on the PC or on
 the device, so the user never has to type them. Never use them for something
@@ -62,6 +67,7 @@ Examples:
 
   {"name": "apk_path", "label": "APK file", "default": "", "type": "file", "extensions": [".apk"]}
   {"name": "remote_path", "label": "Path on the device", "default": "/sdcard/", "type": "path", "location": "device"}
+  {"name": "package", "label": "App to stop", "default": "", "type": "package"}
 
 ## Host OS accuracy
 

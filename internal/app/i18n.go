@@ -278,6 +278,16 @@ type uiText struct {
 	BrowseEmptyFolder       string
 	BrowseDeviceErrorFmt    string
 
+	// ... and the app picker for "package" fields.
+	ParamPickAppFirst           string
+	BrowsePackageFilterLabel    string
+	BrowsePackageCountFmt       string
+	BrowsePackageCountSystemFmt string
+	BrowsePackageFooter         string
+	BrowseNoApps                string
+	BrowseNoMatchingApps        string
+	BrowsePackagesErrorFmt      string
+
 	// Emulator manager (screen_emulatorlist.go, screen_emulatorcreate.go) -
 	// the tool-select entry, the AVD list/detail/simulation screen, and the
 	// create wizard.
@@ -572,6 +582,15 @@ var uiTextEN = uiText{
 	BrowseEmptyFolder:       "(empty folder)",
 	BrowseDeviceErrorFmt:    "Cannot open %s: %s",
 
+	ParamPickAppFirst:           "Choose an app first - press enter to pick one.",
+	BrowsePackageFilterLabel:    "Filter:",
+	BrowsePackageCountFmt:       "%d of %d apps",
+	BrowsePackageCountSystemFmt: "%d of %d apps incl. system apps",
+	BrowsePackageFooter:         "[↑/↓] move   [enter] select   type to filter   [tab] system apps on/off   [esc] clear filter/back",
+	BrowseNoApps:                "(no apps found)",
+	BrowseNoMatchingApps:        "(no app matches)",
+	BrowsePackagesErrorFmt:      "Cannot list apps: %s",
+
 	ToolEmulatorsLabel: "Emulators",
 	ToolEmulatorsDesc:  "Create, manage, and simulate Android Virtual Devices (AVDs)",
 
@@ -857,6 +876,15 @@ var uiTextDE = uiText{
 	BrowseLoading:           "Lade...",
 	BrowseEmptyFolder:       "(leerer Ordner)",
 	BrowseDeviceErrorFmt:    "%s lässt sich nicht öffnen: %s",
+
+	ParamPickAppFirst:           "Wähle zuerst eine App aus - mit Enter auswählen.",
+	BrowsePackageFilterLabel:    "Filter:",
+	BrowsePackageCountFmt:       "%d von %d Apps",
+	BrowsePackageCountSystemFmt: "%d von %d Apps inkl. System-Apps",
+	BrowsePackageFooter:         "[↑/↓] bewegen   [enter] auswählen   tippen = filtern   [tab] System-Apps an/aus   [esc] Filter leeren/zurück",
+	BrowseNoApps:                "(keine Apps gefunden)",
+	BrowseNoMatchingApps:        "(keine passende App)",
+	BrowsePackagesErrorFmt:      "Apps lassen sich nicht auflisten: %s",
 
 	ToolEmulatorsLabel: "Emulatoren",
 	ToolEmulatorsDesc:  "Android Virtual Devices (AVDs) erstellen, verwalten und simulieren",

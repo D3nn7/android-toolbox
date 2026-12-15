@@ -91,7 +91,9 @@ type Model struct {
 	adbClient *adb.Client
 	// deviceLister overrides how device file browsers list a folder (see
 	// listDeviceDir); nil means the real adbClient. Only tests set it.
-	deviceLister   deviceLister
+	deviceLister deviceLister
+	// packageLister is the same for app pickers (see listPackages).
+	packageLister  packageLister
 	adbTool        toolsmanager.ResolvedTool
 	scrcpyLauncher *scrcpy.Launcher
 	executor       *actions.Executor

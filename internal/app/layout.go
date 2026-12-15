@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"android-toolbox/internal/actions"
 	"android-toolbox/internal/adb"
 )
 
@@ -341,6 +342,9 @@ func (m Model) rightPaneStyle() lipgloss.Style {
 func (m Model) dashboardClusterFooter() string {
 	if m.current == screenParamForm && m.paramForm.browsing {
 		p := m.paramForm.action.Params[m.paramForm.focus]
+		if p.Type == actions.ParamPackage {
+			return m.styles.Subtle.Render(m.text.BrowsePackageFooter)
+		}
 		return m.styles.Subtle.Render(browseFooter(m.text, p.AllowsFiles(), p.AllowsDirs()))
 	}
 	var bindings []key.Binding

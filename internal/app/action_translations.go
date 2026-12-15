@@ -90,14 +90,14 @@ var builtinActionTranslationsDE = map[string]actionTranslation{
 		Name:        "App deinstallieren",
 		Description: "Deinstalliert ein Paket vom Gerät",
 		Params: map[string]string{
-			"package": "Package-Name",
+			"package": "App zum Deinstallieren",
 		},
 	},
 	"apps-clear-data": {
 		Name:        "App-Daten leeren",
 		Description: "Setzt eine App auf den Auslieferungszustand zurück",
 		Params: map[string]string{
-			"package": "Package-Name",
+			"package": "App zum Zurücksetzen",
 		},
 	},
 	"device-info": {

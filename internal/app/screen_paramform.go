@@ -31,8 +31,9 @@ type paramFormScreen struct {
 	// then replaces the form in the right pane (see viewParamFormBrowser).
 	// Which of the two browsers is in use follows from that param's Location.
 	browsing   bool
-	browser    fileBrowser   // this PC
-	devBrowser deviceBrowser // the Android device
+	browser    fileBrowser    // this PC
+	devBrowser deviceBrowser  // the Android device
+	pkgBrowser packageBrowser // the apps installed on the device
 
 	// status is a warning shown under the fields, e.g. when submitting with a
 	// file/folder field still empty. Cleared by the next key press.
@@ -74,6 +75,11 @@ func newParamFormScreen(a actions.Action) paramFormScreen {
 func initialPickedValue(p actions.Param) string {
 	if p.Default == "" {
 		return ""
+	}
+	if p.Type == actions.ParamPackage {
+		// A package name needs no checking up front; the picker marks it if
+		// the device has it.
+		return strings.TrimSpace(p.Default)
 	}
 	if p.OnDevice() {
 		switch {
@@ -144,6 +150,13 @@ func (m Model) openFocusedBrowser() (Model, tea.Cmd) {
 	f.browsing = true
 	f.status = ""
 
+	if p.Type == actions.ParamPackage {
+		b := newPackageBrowser(m.ctx, m.dashboard.serial, m.listPackages(), m.height, f.picked[f.focus])
+		var cmd tea.Cmd
+		f.pkgBrowser, cmd = b.open()
+		return m, cmd
+	}
+
 	if p.OnDevice() {
 		dir, focus := deviceStartDir(f.picked[f.focus], p.Default, p.AllowsFiles())
 		b := newDeviceBrowser(m.ctx, m.dashboard.serial, m.listDeviceDir(), m.height, dir, p.AllowsFiles(), p.AllowsDirs(), p.Extensions)
@@ -185,6 +198,8 @@ func (m Model) submitParamForm() (tea.Model, tea.Cmd) {
 	if i := f.firstUnpicked(); i >= 0 {
 		f.setFocus(i)
 		switch f.action.Params[i].Type {
+		case actions.ParamPackage:
+			f.status = m.text.ParamPickAppFirst
 		case actions.ParamDir:
 			f.status = m.text.ParamPickFolderFirst
 		case actions.ParamPath:
@@ -260,9 +275,12 @@ func (m Model) updateParamFormBrowsing(msg tea.Msg) (tea.Model, tea.Cmd) {
 	f := &m.paramForm
 	var cmd tea.Cmd
 	var ev fileBrowserEvent
-	if f.action.Params[f.focus].OnDevice() {
+	switch p := f.action.Params[f.focus]; {
+	case p.Type == actions.ParamPackage:
+		f.pkgBrowser, cmd, ev = f.pkgBrowser.update(msg, m.text)
+	case p.OnDevice():
 		f.devBrowser, cmd, ev = f.devBrowser.update(msg, m.text)
-	} else {
+	default:
 		f.browser, cmd, ev = f.browser.update(msg, m.text)
 	}
 
@@ -373,33 +391,38 @@ func (m Model) viewParamFormBrowser() string {
 	width := m.rightPaneContentWidth()
 	fit := func(s string) string { return ansi.Truncate(s, width, "…") }
 
-	var folderLabel, folder, list string
-	var status string
-	if p.OnDevice() {
-		b := f.devBrowser
-		folderLabel, folder, list = m.text.BrowseDeviceFolderLabel, b.cwd, b.view(m.text)
-		if folder == "" {
-			folder = b.startDir // first listing still on its way
-		}
+	// The third row names where the browser is: the folder being shown, or -
+	// for the app picker - the filter typed so far.
+	var head, list, status string
+	switch {
+	case p.Type == actions.ParamPackage:
+		b := f.pkgBrowser
+		head, list = m.packageFilterLine(b, width), b.view(m.text)
 		switch {
 		case b.status != "":
 			status = m.styles.Warn.Render(b.status)
 		case b.loading:
 			status = m.styles.Subtle.Render(m.text.BrowseLoading)
 		}
-	} else {
+	case p.OnDevice():
+		b := f.devBrowser
+		folder := b.cwd
+		if folder == "" {
+			folder = b.startDir // first listing still on its way
+		}
+		head, list = folderLine(m.text.BrowseDeviceFolderLabel, folder, width), b.view(m.text)
+		switch {
+		case b.status != "":
+			status = m.styles.Warn.Render(b.status)
+		case b.loading:
+			status = m.styles.Subtle.Render(m.text.BrowseLoading)
+		}
+	default:
 		b := f.browser
-		folderLabel, folder, list = m.text.BrowseFolderLabel, b.picker.CurrentDirectory, strings.TrimSuffix(b.picker.View(), "\n")
+		head, list = folderLine(m.text.BrowseFolderLabel, b.picker.CurrentDirectory, width), strings.TrimSuffix(b.picker.View(), "\n")
 		if b.status != "" {
 			status = m.styles.Warn.Render(b.status)
 		}
-	}
-
-	// "Folder: <path>" if there's a sensible amount of room for the path
-	// after the label, otherwise just the path.
-	folderLine := folderLabel + " " + ellipsizeLeft(folder, width-lipgloss.Width(folderLabel)-1)
-	if width-lipgloss.Width(folderLabel)-1 < minBrowseFolderRoom {
-		folderLine = ellipsizeLeft(folder, width)
 	}
 
 	rows := strings.Split(list, "\n")
@@ -417,7 +440,7 @@ func (m Model) viewParamFormBrowser() string {
 
 	return m.styles.Highlight.Render(fit(f.action.Name)) + "\n" +
 		fit(label) + "\n" +
-		m.styles.Subtle.Render(fit(folderLine)) + "\n" +
+		m.styles.Subtle.Render(fit(head)) + "\n" +
 		strings.Join(rows, "\n") + "\n" +
 		strings.Join(statusRows, "\n")
 }
@@ -425,3 +448,28 @@ func (m Model) viewParamFormBrowser() string {
 // minBrowseFolderRoom is the least room worth leaving for the path itself
 // when it shares a line with its "Folder:" label.
 const minBrowseFolderRoom = 12
+
+// folderLine is "Folder: <path>" if there's a sensible amount of room for the
+// path after the label, otherwise just the path - cut from the left either
+// way, since a path's end is the part that matters.
+func folderLine(label, folder string, width int) string {
+	room := width - lipgloss.Width(label) - 1
+	if room < minBrowseFolderRoom {
+		return ellipsizeLeft(folder, width)
+	}
+	return label + " " + ellipsizeLeft(folder, room)
+}
+
+// packageFilterLine is the app picker's third row: the filter typed so far
+// (with a cursor) and how many apps it leaves.
+func (m Model) packageFilterLine(b packageBrowser, width int) string {
+	line := m.text.BrowsePackageFilterLabel + " " + b.filter + "▏"
+	if b.loaded {
+		countFmt := m.text.BrowsePackageCountFmt
+		if b.includeSystem {
+			countFmt = m.text.BrowsePackageCountSystemFmt
+		}
+		line += "   " + fmt.Sprintf(countFmt, len(b.matches), len(b.all))
+	}
+	return line
+}

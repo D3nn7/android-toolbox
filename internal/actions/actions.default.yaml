@@ -15,7 +15,9 @@
 #               folder / either (no more guessing paths); location: pc
 #               (default) or device picks which filesystem it browses (the
 #               device is listed over adb); extensions limits the browser to
-#               e.g. [".apk"].
+#               e.g. [".apk"]. package = pick one of the apps installed on
+#               the device from a filterable list (the value is its package
+#               name, e.g. com.whatsapp).
 #   confirm     true = ask for confirmation before running (for destructive actions)
 #   interactive true = a real terminal handover (e.g. an open shell)
 #   format      optional: highlights the output in the TUI instead of showing
@@ -176,7 +178,8 @@
   command: 'uninstall {package}'
   params:
     - name: package
-      label: "Package name"
+      label: "App to uninstall"
+      type: package
       default: ""
   confirm: true
 
@@ -188,7 +191,8 @@
   command: 'shell pm clear {package}'
   params:
     - name: package
-      label: "Package name"
+      label: "App to reset"
+      type: package
       default: ""
   confirm: true
 

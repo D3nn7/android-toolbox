@@ -59,8 +59,15 @@ func TestDefaultActionsUseFileAndFolderBrowsers(t *testing.T) {
 	if p := findParam(t, set, "file-pull", "local_path"); p.Type != ParamDir || p.OnDevice() {
 		t.Errorf("Pull File's destination should be a PC folder browser, got %+v", p)
 	}
+	// Uninstalling and resetting an app pick it from the device's app list
+	// (and the picker never needs a Location - it only ever looks at the device).
+	for _, c := range [][2]string{{"apps-uninstall", "package"}, {"apps-clear-data", "package"}} {
+		if p := findParam(t, set, c[0], c[1]); p.Type != ParamPackage || !p.IsPicker() || !p.OnDevice() || p.AllowsFiles() || p.AllowsDirs() {
+			t.Errorf("%s.%s should be an app picker on the device, got %+v", c[0], c[1], p)
+		}
+	}
 	// Things that aren't paths must stay text.
-	for _, c := range [][2]string{{"apps-uninstall", "package"}, {"apps-clear-data", "package"}, {"wifi-adb-connect", "ip"}, {"port-forward", "local_port"}} {
+	for _, c := range [][2]string{{"wifi-adb-connect", "ip"}, {"port-forward", "local_port"}} {
 		if p := findParam(t, set, c[0], c[1]); p.IsPicker() {
 			t.Errorf("%s.%s must stay a text field, got %+v", c[0], c[1], p)
 		}
@@ -255,5 +262,55 @@ func TestParamOnDeviceNeedsABrowserType(t *testing.T) {
 	}
 	if (Param{Type: ParamDir}).OnDevice() || (Param{Type: ParamDir, Location: LocationPC}).OnDevice() {
 		t.Error("the default location is this PC")
+	}
+}
+
+// An actions.yaml seeded before Uninstall App / Clear App Data got their app
+// picker (the seed is only ever written once) must still get it.
+func TestLoadUpgradesOldUninstallAndClearDataToTheAppPicker(t *testing.T) {
+	set := loadYAML(t, `
+- id: apps-uninstall
+  name: "Uninstall App"
+  tool: adb
+  command: 'uninstall {package}'
+  params:
+    - name: package
+      label: "Package name"
+      default: ""
+  confirm: true
+- id: apps-clear-data
+  name: "Clear App Data"
+  tool: adb
+  command: 'shell pm clear {package}'
+  params:
+    - name: package
+      label: "Package name"
+      type: text
+  confirm: true
+`)
+	if p := findParam(t, set, "apps-uninstall", "package"); p.Type != ParamPackage {
+		t.Errorf("expected the old Uninstall App entry to inherit the app picker, got %+v", p)
+	}
+	// An explicit "type: text" is a deliberate choice and stays.
+	if p := findParam(t, set, "apps-clear-data", "package"); p.Type != ParamText {
+		t.Errorf("an explicit text type must be kept, got %+v", p)
+	}
+}
+
+func TestLoadAcceptsThePackageParamType(t *testing.T) {
+	set := loadYAML(t, `
+- id: force-stop
+  name: "Force stop"
+  tool: adb
+  command: 'shell am force-stop {pkg}'
+  params:
+    - name: pkg
+      type: package
+`)
+	if len(set.Invalid) != 0 || len(set.Actions) != 1 {
+		t.Fatalf("a package param must be valid, got actions=%d invalid=%+v", len(set.Actions), set.Invalid)
+	}
+	if p := findParam(t, set, "force-stop", "pkg"); p.Type != ParamPackage {
+		t.Errorf("got %+v", p)
 	}
 }

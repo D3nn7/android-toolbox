@@ -280,6 +280,7 @@ command: 'install -r "{apk_path}"'
 | `file` | Interactive browser - pick an existing file instead of typing its path. Optional `extensions: [".apk"]` greys out and rejects other files (case-insensitive) |
 | `dir` | The same for an existing folder (e.g. a download destination): `enter` opens a folder, `s` takes the folder currently shown |
 | `path` | A file *or* a folder: `enter` picks a file, `s` takes the folder shown (e.g. what to pull from the device or push to it) |
+| `package` | Pick one of the **apps installed on the device** from a list instead of typing its package name (e.g. Uninstall App, Clear App Data). Type to filter (several words all have to match, case-insensitive), `↑/↓` move, `enter` picks, `tab` adds/removes the system apps (by default only the apps you installed are listed), `esc` clears the filter and then goes back. The value is the package name, e.g. `com.whatsapp`; `location` doesn't apply, it always looks at the device |
 
 **Param `location`** (optional, for `file`/`dir`/`path`) says whose filesystem
 the browser shows: `pc` *(default)* or `device`. A device browser lists the
@@ -306,7 +307,8 @@ for `file`/`path`); on the device an absolute path is taken as is, except a
 trailing `/` on `file`/`path`, which only says where to open the browser.
 Things that don't exist yet (an output file name) stay `text`.
 
-The built-in actions (Install APK, Push File, Pull File) use these types. If
+The built-in actions (Install APK, Push File, Pull File, Uninstall App, Clear
+App Data) use these types. If
 your `actions.yaml` was seeded before that, they still get the browsers: a
 built-in action's param without a `type` inherits the shipped one at load
 time (your file isn't rewritten; an explicit `type: text` is respected).

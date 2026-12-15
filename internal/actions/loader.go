@@ -30,9 +30,9 @@ func validateAction(a Action) error {
 	// "type: flie" must be reported, not silently fall back to a text field.
 	for _, p := range a.Params {
 		switch p.Type {
-		case "", ParamText, ParamFile, ParamDir, ParamPath:
+		case "", ParamText, ParamFile, ParamDir, ParamPath, ParamPackage:
 		default:
-			return fmt.Errorf("param %q has unknown type %q (use text, file, dir or path)", p.Name, p.Type)
+			return fmt.Errorf("param %q has unknown type %q (use text, file, dir, path or package)", p.Name, p.Type)
 		}
 		switch p.Location {
 		case "", LocationPC, LocationDevice:

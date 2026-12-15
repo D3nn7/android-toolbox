@@ -29,6 +29,11 @@ const (
 	// shown (e.g. what to pull from the device, where a whole folder is as
 	// valid as a single file).
 	ParamPath ParamType = "path"
+	// ParamPackage lists the apps installed on the device so the user picks
+	// one instead of typing its package name; the value is that package
+	// name (e.g. "com.whatsapp"). It always looks at the device, whatever
+	// the param's Location says.
+	ParamPackage ParamType = "package"
 )
 
 // ParamLocation says which filesystem a file/dir/path param's browser looks
@@ -66,13 +71,13 @@ type Param struct {
 // IsPicker reports whether the TUI collects this param through a file/folder
 // browser rather than a text field.
 func (p Param) IsPicker() bool {
-	return p.Type == ParamFile || p.Type == ParamDir || p.Type == ParamPath
+	return p.Type == ParamFile || p.Type == ParamDir || p.Type == ParamPath || p.Type == ParamPackage
 }
 
 // OnDevice reports whether this param's browser looks at the Android device
 // rather than this computer.
 func (p Param) OnDevice() bool {
-	return p.IsPicker() && p.Location == LocationDevice
+	return p.IsPicker() && (p.Location == LocationDevice || p.Type == ParamPackage)
 }
 
 // AllowsFiles / AllowsDirs say what the browser may pick: files, folders, or

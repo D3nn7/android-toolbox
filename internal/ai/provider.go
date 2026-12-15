@@ -15,7 +15,7 @@ type Param struct {
 	Name    string `json:"name"`
 	Label   string `json:"label"`
 	Default string `json:"default"`
-	// Type is "text" (or empty), "file", "dir" or "path", Location "pc" (or
+	// Type is "text" (or empty), "file", "dir", "path" or "package", Location "pc" (or
 	// empty) or "device" - see actions.Param.
 	Type       string   `json:"type,omitempty"`
 	Location   string   `json:"location,omitempty"`

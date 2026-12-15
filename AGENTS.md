@@ -148,7 +148,7 @@ failing the whole file (see `ActionSet.Invalid`). See the README's
 ["Extending actions"](README.md#extending-actions-actionsyaml) section for
 the field-level contract (`tool`/`command`/`params`/`confirm`/`interactive`/`format`/`live_preview`).
 
-### Param types (`text` / `file` / `dir` / `path`, `location: pc|device`)
+### Param types (`text` / `file` / `dir` / `path` / `package`, `location: pc|device`)
 
 `actions.Param.Type` makes the param form collect a path through an
 interactive browser instead of a text field; `Location` says whether that
@@ -184,6 +184,18 @@ Non-obvious decisions:
 - Late listing answers are handled by ids: every device listing
   carries the browser's id and a per-browser request counter, and only the
   answer to the latest request of the open browser is used.
+- **`type: package` is an app picker, not a folder browser**
+  (`internal/app/packagebrowser.go`, listing in `adb.Client.ListPackages` =
+  `pm list packages [-3]`). It reuses the browser plumbing (open from
+  `screen_paramform.go`, `browsePicked`/`browseCancelled`, right-pane view,
+  `fileBrowserHeight`) but every printable key goes to the filter, so
+  navigation is arrow keys only - no `j`/`k`. `IsPicker()` and `OnDevice()`
+  are true for it regardless of `location`. By default only user-installed
+  apps are listed (`-3`); `tab` includes system apps and re-lists, keeping the
+  cursor on the same app. Like device listings, answers are matched by
+  browser id + request counter. Output parsing (`parsePackageList`) was
+  tested against the documented `package:<name>` format incl. `\r\n` and
+  `-f`, **not against many real Android versions**.
 
 ## Project layout
 
