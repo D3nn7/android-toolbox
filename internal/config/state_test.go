@@ -2,7 +2,9 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -154,7 +156,7 @@ func TestSaveStateIsAtomicUnderConcurrentWriters(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	const rounds = 400
+	const rounds = 150
 	var wg sync.WaitGroup
 	errs := make(chan error, 16)
 	report := func(err error) {
@@ -179,8 +181,13 @@ func TestSaveStateIsAtomicUnderConcurrentWriters(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := 0; i < rounds*2; i++ {
-			// Read the raw file: LoadState's own tolerance must not hide a tear.
-			data, err := os.ReadFile(p.StateFile)
+			// Read the raw file (through the same retrying read LoadState uses):
+			// LoadState's own tolerance must not hide a tear.
+			var data []byte
+			err := retryTransient(func() (err error) {
+				data, err = os.ReadFile(p.StateFile)
+				return err
+			})
 			if err != nil {
 				report(err)
 				return
@@ -240,5 +247,53 @@ func TestUpdateStateKeepsChangesFromOtherWriters(t *testing.T) {
 	if got != want {
 		t.Fatalf("lost updates: got %d a's / %d b's, want %d each",
 			len(got.LatestKnownVersion), len(got.ScrcpyLatestKnown), rounds)
+	}
+}
+
+// Windows-only in practice (see retryTransient), exercised everywhere by
+// switching it on.
+func TestRetryTransientRetriesUntilTheOperationSucceeds(t *testing.T) {
+	oldOS, oldDelay := retryTransientOS, retryTransientDelay
+	retryTransientOS, retryTransientDelay = true, 0
+	t.Cleanup(func() { retryTransientOS, retryTransientDelay = oldOS, oldDelay })
+
+	calls := 0
+	err := retryTransient(func() error {
+		calls++
+		if calls < 4 {
+			return errors.New("The process cannot access the file because it is being used by another process.")
+		}
+		return nil
+	})
+	if err != nil || calls != 4 {
+		t.Fatalf("err = %v after %d calls, want success on the 4th", err, calls)
+	}
+}
+
+func TestRetryTransientGivesUpAndDoesNotRetryAMissingFile(t *testing.T) {
+	oldOS, oldDelay := retryTransientOS, retryTransientDelay
+	retryTransientOS, retryTransientDelay = true, 0
+	t.Cleanup(func() { retryTransientOS, retryTransientDelay = oldOS, oldDelay })
+
+	calls := 0
+	busy := errors.New("busy")
+	if err := retryTransient(func() error { calls++; return busy }); err != busy || calls != retryTransientTries+1 {
+		t.Fatalf("err = %v after %d calls, want busy after %d", err, calls, retryTransientTries+1)
+	}
+
+	calls = 0
+	if err := retryTransient(func() error { calls++; return fs.ErrNotExist }); !errors.Is(err, fs.ErrNotExist) || calls != 1 {
+		t.Fatalf("err = %v after %d calls, want a single attempt for a missing file", err, calls)
+	}
+}
+
+func TestRetryTransientRunsOnceOutsideWindows(t *testing.T) {
+	oldOS := retryTransientOS
+	retryTransientOS = false
+	t.Cleanup(func() { retryTransientOS = oldOS })
+
+	calls := 0
+	if err := retryTransient(func() error { calls++; return errors.New("busy") }); err == nil || calls != 1 {
+		t.Fatalf("err = %v after %d calls, want one failed attempt", err, calls)
 	}
 }

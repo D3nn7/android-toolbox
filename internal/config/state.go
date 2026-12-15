@@ -3,8 +3,11 @@ package config
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 )
@@ -46,7 +49,11 @@ func (s State) IsFirstRun() bool {
 //   - a file that cannot be parsed at all (including an empty one): it is
 //     moved aside as state.json.corrupt and the app starts from a zero State.
 func LoadState(p Paths) (State, error) {
-	data, err := os.ReadFile(p.StateFile)
+	var data []byte
+	err := retryTransient(func() (err error) {
+		data, err = os.ReadFile(p.StateFile)
+		return err
+	})
 	if os.IsNotExist(err) {
 		return State{}, nil
 	}
@@ -127,11 +134,37 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 		os.Remove(tmpName)
 		return err
 	}
-	if err := os.Rename(tmpName, path); err != nil {
+	if err := retryTransient(func() error { return os.Rename(tmpName, path) }); err != nil {
 		os.Remove(tmpName)
 		return err
 	}
 	return nil
+}
+
+// Windows refuses to open a file while another handle is renaming over it,
+// and refuses the rename while another handle has the file open (Go opens
+// files without FILE_SHARE_DELETE), reporting "The process cannot access the
+// file because it is being used by another process". Both last only
+// milliseconds - e.g. a CLI command reading state.json just as the TUI saves
+// it - so those two calls are retried briefly instead of failing the command.
+var (
+	retryTransientOS    = runtime.GOOS == "windows"
+	retryTransientTries = 40
+	retryTransientDelay = 5 * time.Millisecond
+)
+
+// retryTransient runs op, and on Windows runs it again for a short while if
+// it keeps failing. A missing file is a real answer, not a transient one.
+func retryTransient(op func() error) error {
+	err := op()
+	if !retryTransientOS {
+		return err
+	}
+	for i := 0; i < retryTransientTries && err != nil && !errors.Is(err, fs.ErrNotExist); i++ {
+		time.Sleep(retryTransientDelay)
+		err = op()
+	}
+	return err
 }
 
 // MarkFirstRunComplete stamps the current time as the first-run completion
