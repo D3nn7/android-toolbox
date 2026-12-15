@@ -496,28 +496,68 @@ func TestParamFormShowsThePickedPathInTheFormAndKeepsTextFieldsEditable(t *testi
 	}
 }
 
-// The browser is a full screen with its own fixed chrome (title, label,
-// folder line, status, footer): at every terminal height it must leave room
-// for all of it, or the footer with the key legend falls off the bottom.
-func TestParamFormBrowserScreenFitsTheTerminal(t *testing.T) {
+// The browser lives in the dashboard's right pane, next to the action list -
+// not on a screen of its own - with its key legend in the footer line.
+func TestParamFormBrowserSitsInTheRightPane(t *testing.T) {
+	home := t.TempDir()
+	setHome(t, home)
+	m := dispatch(t, newParamFormTestModel(t), installAction())
+
+	var folderLine string
+	for _, l := range strings.Split(m.View(), "\n") {
+		if strings.Contains(l, m.text.BrowseFolderLabel) {
+			folderLine = l
+		}
+	}
+	if folderLine == "" {
+		t.Fatalf("no folder line in:\n%s", m.View())
+	}
+	// Left pane border + right pane border = four vertical bars on that row.
+	if got := strings.Count(folderLine, "│"); got < 4 {
+		t.Errorf("expected the folder line to sit inside the right pane (next to the left one), got %q", folderLine)
+	}
+	if !strings.Contains(m.View(), m.text.BrowseFileFooter) {
+		t.Errorf("expected the browser's key legend in the footer, got:\n%s", m.View())
+	}
+}
+
+// The browser has fixed chrome (name, label, folder, status) inside a pane of
+// fixed size: at every terminal size the pane content must fit its pane and
+// the footer with the key legend must stay on screen.
+func TestParamFormBrowserFitsTheRightPane(t *testing.T) {
 	home := t.TempDir()
 	setHome(t, home)
 	for i := 0; i < 60; i++ {
 		writeFile(t, filepath.Join(home, strings.Repeat("f", 1+i%5)+string(rune('a'+i%26))+string(rune('a'+i/26))+".txt"))
 	}
+	// A name far wider than any pane must be cut, not wrapped into extra rows.
+	writeFile(t, filepath.Join(home, "0-"+strings.Repeat("very-long-file-name-", 12)+".txt")) // sorts first, so it is on screen
 
-	for _, h := range []int{10, 14, 24, 40} {
+	for _, size := range []struct{ w, h int }{{120, 20}, {120, 24}, {120, 40}, {80, 24}, {60, 24}} {
 		m := newParamFormTestModel(t)
-		m.height = h
+		m.width, m.height = size.w, size.h
 		m = dispatch(t, m, installAction())
 		m.paramForm.browser.status = "Only .apk files can be selected."
 
-		out := m.viewParamFormBrowser()
-		if got := lipgloss.Height(out); got > h-1 {
-			t.Errorf("height %d: browser screen is %d lines, must fit in %d (last row stays free)\n%s", h, got, h-1, out)
+		view := m.viewParamFormBrowser()
+		_, paneH := paneContentSize(0, bodyHeight(size.h))
+		if got := lipgloss.Height(view); got > paneH {
+			t.Errorf("%dx%d: browser content is %d rows, its pane has %d\n%s", size.w, size.h, got, paneH, view)
 		}
-		if !strings.Contains(out, m.text.BrowseFileFooter) {
-			t.Errorf("height %d: the footer must stay visible, got:\n%s", h, out)
+		for _, l := range strings.Split(view, "\n") {
+			if w := lipgloss.Width(l); w > m.rightPaneContentWidth() {
+				t.Errorf("%dx%d: row is %d cells wide, the pane has %d: %q", size.w, size.h, w, m.rightPaneContentWidth(), l)
+			}
+		}
+		out := m.View()
+		if got := lipgloss.Height(out); got > size.h-1 {
+			t.Errorf("%dx%d: screen is %d lines, must fit in %d (last row stays free)\n%s", size.w, size.h, got, size.h-1, out)
+		}
+		if size.w >= 80 && !strings.Contains(out, m.text.BrowseFileFooter) {
+			t.Errorf("%dx%d: the footer must stay visible, got:\n%s", size.w, size.h, out)
+		}
+		if !strings.Contains(view, "Only .apk files can be selected.") && size.w >= 80 {
+			t.Errorf("%dx%d: the status line must stay visible, got:\n%s", size.w, size.h, view)
 		}
 	}
 }

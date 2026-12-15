@@ -57,12 +57,20 @@ type fileBrowserEvent struct {
 	path string // set for browsePicked
 }
 
-// fileBrowserHeight budgets the picker's visible row count: the browser view
-// (see viewParamFormBrowser) wraps it in 6 more lines - title, blank, label,
-// current folder, status, footer - and the terminal's last row is never used
-// (see Model.View), so rows = total - 7.
+// browseChromeRows is how many of the right pane's rows the browser view
+// (see viewParamFormBrowser) spends on everything but the list itself:
+// action name, field label, current folder, and browseStatusRows of status.
+const (
+	browseStatusRows = 2
+	browseChromeRows = 3 + browseStatusRows
+)
+
+// fileBrowserHeight budgets the picker's visible row count for a terminal of
+// totalHeight rows: the browser lives in the dashboard's right pane, so it
+// gets that pane's content height minus the browser's own chrome.
 func fileBrowserHeight(totalHeight int) int {
-	h := totalHeight - 7
+	_, contentH := paneContentSize(0, bodyHeight(totalHeight))
+	h := contentH - browseChromeRows
 	if h < 3 {
 		return 3
 	}
@@ -106,6 +114,9 @@ func newFileBrowser(totalHeight int, startDir string, allowFiles, allowDirs bool
 	// The browser is sized from the terminal height by the caller (and kept
 	// in sync on resize), not by the picker's own AutoHeight.
 	fp.AutoHeight = false
+	// The browser lives in the right pane: drop the "-rw-r--r--" column to
+	// leave the room to the file names.
+	fp.ShowPermissions = false
 	fp.SetHeight(fileBrowserHeight(totalHeight))
 
 	switch {

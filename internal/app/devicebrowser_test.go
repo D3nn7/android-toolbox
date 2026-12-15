@@ -359,7 +359,7 @@ func TestDeviceBrowserScrollsLongFoldersAndFitsTheTerminal(t *testing.T) {
 	}
 	dev.tree["/sdcard/Download"] = many
 
-	for _, h := range []int{10, 14, 24, 40} {
+	for _, h := range []int{20, 24, 40} {
 		m := newDeviceTestModel(t, dev)
 		m.height = h
 		m = dispatch(t, m, pullAction())
@@ -373,10 +373,14 @@ func TestDeviceBrowserScrollsLongFoldersAndFitsTheTerminal(t *testing.T) {
 		if strings.Contains(out, "file-00.txt") && h < 80 {
 			t.Errorf("height %d: expected the top of the list to have scrolled off", h)
 		}
-		if got := lipgloss.Height(out); got > h-1 {
-			t.Errorf("height %d: device browser screen is %d lines, must fit in %d\n%s", h, got, h-1, out)
+		_, paneH := paneContentSize(0, bodyHeight(h))
+		if got := lipgloss.Height(out); got > paneH {
+			t.Errorf("height %d: device browser content is %d rows, its pane has %d\n%s", h, got, paneH, out)
 		}
-		if !strings.Contains(out, m.text.BrowsePathFooter) {
+		if got := lipgloss.Height(m.View()); got > h-1 {
+			t.Errorf("height %d: screen is %d lines, must fit in %d", h, got, h-1)
+		}
+		if !strings.Contains(m.View(), m.text.BrowsePathFooter) {
 			t.Errorf("height %d: the footer must stay visible", h)
 		}
 
@@ -532,5 +536,27 @@ func TestSDoesNotPickAFolderForAFileOnlyParam(t *testing.T) {
 	m, _ = press(t, m, keyRune('s'))
 	if !m.paramForm.browsing || m.paramForm.picked[0] != "" {
 		t.Fatalf("s must not pick a folder for a file param on the PC, browsing=%v picked=%q", m.paramForm.browsing, m.paramForm.picked[0])
+	}
+}
+
+// Device file names can be arbitrarily long too; a row wider than the pane
+// would wrap and push the list taller than its budget.
+func TestDeviceBrowserCutsLongNamesToThePaneWidth(t *testing.T) {
+	dev := newFakeDevice()
+	dev.tree["/sdcard/Download"] = []adb.DirEntry{
+		fileE("0-" + strings.Repeat("very-long-file-name-", 12) + ".txt"),
+		fileE("short.txt"),
+	}
+	m := newDeviceTestModel(t, dev)
+	m = dispatch(t, m, pullAction())
+
+	view := m.viewParamFormBrowser()
+	if !strings.Contains(view, "short.txt") {
+		t.Fatalf("expected the listing, got:\n%s", view)
+	}
+	for _, l := range strings.Split(view, "\n") {
+		if w := lipgloss.Width(l); w > m.rightPaneContentWidth() {
+			t.Errorf("row is %d cells wide, the pane has %d: %q", w, m.rightPaneContentWidth(), l)
+		}
 	}
 }

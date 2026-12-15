@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"android-toolbox/internal/actions"
 )
@@ -27,8 +28,8 @@ type paramFormScreen struct {
 	focus  int
 
 	// browsing is true while the file browser for Params[focus] is open; it
-	// then takes over the whole screen (see viewParamFormBrowser). Which of
-	// the two is in use follows from that param's Location.
+	// then replaces the form in the right pane (see viewParamFormBrowser).
+	// Which of the two browsers is in use follows from that param's Location.
 	browsing   bool
 	browser    fileBrowser   // this PC
 	devBrowser deviceBrowser // the Android device
@@ -282,6 +283,9 @@ func (m Model) updateParamFormBrowsing(msg tea.Msg) (tea.Model, tea.Cmd) {
 // action's parameters. The left pane and header/footer are composed
 // separately in app.go (see isDashboardCluster).
 func (m Model) viewParamForm() string {
+	if m.paramForm.browsing {
+		return m.viewParamFormBrowser()
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\n", m.styles.Highlight.Render(m.paramForm.action.Name))
 	for i, p := range m.paramForm.action.Params {
@@ -349,10 +353,16 @@ func browseFooter(t uiText, files, dirs bool) string {
 	return t.BrowseFileFooter
 }
 
-// viewParamFormBrowser renders the open file browser as a full screen - like
-// the APK Info tool's picker, and for the same reason: file names and paths
-// are long and need the whole terminal width, which the dashboard's right
-// pane doesn't have.
+// viewParamFormBrowser renders the open file browser as the right pane's
+// content, in place of the form: the action's name, the field's label, the
+// folder being shown, the list, and a status slot. Its key legend goes in the
+// footer line (see dashboardClusterFooter).
+//
+// The pane is narrower than the terminal, so nothing here may be wider than
+// it: a row that was would wrap and push the list taller than its budget
+// (see fileBrowserHeight). Instead the folder path is cut from the left (its
+// end is the part that matters), file names are cut from the right, and a
+// long status message wraps within its fixed slot.
 func (m Model) viewParamFormBrowser() string {
 	f := m.paramForm
 	p := f.action.Params[f.focus]
@@ -360,11 +370,11 @@ func (m Model) viewParamFormBrowser() string {
 	if label == "" {
 		label = p.Name
 	}
+	width := m.rightPaneContentWidth()
+	fit := func(s string) string { return ansi.Truncate(s, width, "…") }
 
-	// The status slot is always exactly one line (blank when there's no
-	// message), so the footer never jumps around - see fileBrowserHeight's
-	// line budget.
-	var folderLabel, folder, list, status string
+	var folderLabel, folder, list string
+	var status string
 	if p.OnDevice() {
 		b := f.devBrowser
 		folderLabel, folder, list = m.text.BrowseDeviceFolderLabel, b.cwd, b.view(m.text)
@@ -385,14 +395,33 @@ func (m Model) viewParamFormBrowser() string {
 		}
 	}
 
-	// A deep path on a narrow terminal would be cut off at the right edge -
-	// i.e. exactly the current folder's name. Cut it from the left instead.
-	folder = ellipsizeLeft(folder, m.width-lipgloss.Width(folderLabel)-1)
+	// "Folder: <path>" if there's a sensible amount of room for the path
+	// after the label, otherwise just the path.
+	folderLine := folderLabel + " " + ellipsizeLeft(folder, width-lipgloss.Width(folderLabel)-1)
+	if width-lipgloss.Width(folderLabel)-1 < minBrowseFolderRoom {
+		folderLine = ellipsizeLeft(folder, width)
+	}
 
-	return m.styles.Title.Render(m.text.AppTitle+" - "+f.action.Name) + "\n\n" +
-		m.styles.Highlight.Render(label) + "\n" +
-		m.styles.Subtle.Render(folderLabel+" "+folder) + "\n" +
-		list + "\n" +
-		status + "\n" +
-		m.styles.Subtle.Render(browseFooter(m.text, p.AllowsFiles(), p.AllowsDirs()))
+	rows := strings.Split(list, "\n")
+	for i := range rows {
+		rows[i] = fit(rows[i])
+	}
+
+	// The status slot is always exactly browseStatusRows lines (blank when
+	// there's no message) so the list never jumps around.
+	statusRows := strings.Split(ansi.Wrap(status, width, ""), "\n")
+	for len(statusRows) < browseStatusRows {
+		statusRows = append(statusRows, "")
+	}
+	statusRows = statusRows[:browseStatusRows]
+
+	return m.styles.Highlight.Render(fit(f.action.Name)) + "\n" +
+		fit(label) + "\n" +
+		m.styles.Subtle.Render(fit(folderLine)) + "\n" +
+		strings.Join(rows, "\n") + "\n" +
+		strings.Join(statusRows, "\n")
 }
+
+// minBrowseFolderRoom is the least room worth leaving for the path itself
+// when it shares a line with its "Folder:" label.
+const minBrowseFolderRoom = 12

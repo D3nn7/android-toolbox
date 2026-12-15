@@ -18,11 +18,19 @@ const (
 	// paneGap is rendered as a single blank column between the two boxes.
 	paneGap = 1
 	// paneFrameWidth/paneFrameHeight are how much a pane box style (1-char
-	// border + Padding(0,1) on each side) adds beyond the content
-	// width/height passed to lipgloss's Width()/Height() - confirmed
-	// empirically: Width(w) renders at w+2, Height(h) renders at h+2.
-	paneFrameWidth  = 4 // 2 border + 2 padding (left+right)
-	paneFrameHeight = 2 // 2 border (top+bottom); Padding(0,1) adds none vertically
+	// border + Padding(0,1) on each side) takes from the outer size, i.e.
+	// outer = text area + frame.
+	//
+	// Careful when handing a size to lipgloss, though: Style.Width(w)
+	// *includes* the horizontal padding (only the border is added on top), so
+	// a box whose text area is w wide needs Width(w+panePaddingWidth) - see
+	// renderTwoPane. Width(w) alone leaves a text area 2 cells narrower than
+	// the w that the list, viewport and clampToBox were sized to, and every
+	// line of full width gets wrapped a second time. Height(h) excludes both
+	// border and (vertical) padding, so it takes the text height as is.
+	paneFrameWidth   = 4 // 2 border + 2 padding (left+right)
+	paneFrameHeight  = 2 // 2 border (top+bottom); Padding(0,1) adds none vertically
+	panePaddingWidth = 2 // the horizontal padding inside Style.Width()
 	// categoryPillsHeight is the one line the category filter pills row
 	// takes up above the action list, inside the left pane's content area.
 	categoryPillsHeight = 1
@@ -163,8 +171,8 @@ func clampToBox(content string, width, height int) string {
 func renderTwoPane(leftStyle, rightStyle lipgloss.Style, leftContent, rightContent string, leftOuterWidth, rightOuterWidth, outerHeight int) string {
 	leftContentW, innerHeight := paneContentSize(leftOuterWidth, outerHeight)
 	rightContentW, _ := paneContentSize(rightOuterWidth, outerHeight)
-	left := leftStyle.Width(leftContentW).Height(innerHeight).Render(clampToBox(leftContent, leftContentW, innerHeight))
-	right := rightStyle.Width(rightContentW).Height(innerHeight).Render(clampToBox(rightContent, rightContentW, innerHeight))
+	left := leftStyle.Width(leftContentW + panePaddingWidth).Height(innerHeight).Render(clampToBox(leftContent, leftContentW, innerHeight))
+	right := rightStyle.Width(rightContentW + panePaddingWidth).Height(innerHeight).Render(clampToBox(rightContent, rightContentW, innerHeight))
 	return lipgloss.JoinHorizontal(lipgloss.Top, left, strings.Repeat(" ", paneGap), right)
 }
 
@@ -331,6 +339,10 @@ func (m Model) rightPaneStyle() lipgloss.Style {
 // whichever dashboard-cluster state is active, via the previously-unused
 // bubbles/help component instead of a hand-built string.
 func (m Model) dashboardClusterFooter() string {
+	if m.current == screenParamForm && m.paramForm.browsing {
+		p := m.paramForm.action.Params[m.paramForm.focus]
+		return m.styles.Subtle.Render(browseFooter(m.text, p.AllowsFiles(), p.AllowsDirs()))
+	}
 	var bindings []key.Binding
 	switch m.current {
 	case screenParamForm:

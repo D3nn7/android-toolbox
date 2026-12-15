@@ -317,3 +317,37 @@ func TestRunnerRewrapsOnResize(t *testing.T) {
 		t.Fatalf("re-wrapping lost text: %q", m.runner.wrapped[0])
 	}
 }
+
+// lipgloss's Style.Width includes the padding, so the two panes must be
+// handed text width + padding: otherwise they render narrower than the
+// terminal and every line exactly as wide as the text area the list/viewport
+// were sized to gets wrapped a second time (the action list's "the" /
+// "device" on rows of their own, a left pane taller than the right one,
+// the footer pushed off the screen).
+func TestRenderTwoPaneFillsItsOuterSizeAndDoesNotRewrapFullWidthLines(t *testing.T) {
+	for _, size := range []struct{ w, h int }{{160, 36}, {120, 32}, {80, 24}} {
+		st := newStyles()
+		leftW, rightW := paneWidths(size.w)
+		outerH := bodyHeight(size.h)
+		leftTextW, _ := paneContentSize(leftW, outerH)
+		rightTextW, _ := paneContentSize(rightW, outerH)
+
+		left := strings.Repeat("l", leftTextW) + "\nnext"
+		right := strings.Repeat("r", rightTextW) + "\nnext"
+		out := renderTwoPane(st.PaneLeft, st.PanePreview, left, right, leftW, rightW, outerH)
+
+		if got := lipgloss.Width(out); got != size.w {
+			t.Errorf("%dx%d: panes are %d wide in total, want the terminal's %d", size.w, size.h, got, size.w)
+		}
+		if got := lipgloss.Height(out); got != outerH {
+			t.Errorf("%dx%d: panes are %d rows tall, want %d", size.w, size.h, got, outerH)
+		}
+		rows := strings.Split(out, "\n")
+		if !strings.Contains(rows[1], strings.Repeat("l", leftTextW)) || !strings.Contains(rows[1], strings.Repeat("r", rightTextW)) {
+			t.Errorf("%dx%d: a line as wide as the text area must stay on one row, got %q", size.w, size.h, rows[1])
+		}
+		if !strings.Contains(rows[2], "next") {
+			t.Errorf("%dx%d: the second line must follow directly (no second wrap), got %q", size.w, size.h, rows[2])
+		}
+	}
+}
