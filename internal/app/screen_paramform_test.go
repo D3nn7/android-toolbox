@@ -30,19 +30,26 @@ func setHome(t *testing.T, dir string) {
 	t.Setenv("USERPROFILE", dir)
 }
 
-// settle runs cmd (a browser's one-shot directory read) and feeds its result
-// back through the root Update, the way the Bubbletea runtime would.
+// settle runs cmd (a browser's directory read) and feeds its result back
+// through the root Update, the way the Bubbletea runtime would. A device
+// browser may answer by asking for a further listing (falling back to a
+// parent folder); that follow-up is run too. Other commands (cursor blinks,
+// ticks) are deliberately not followed - they'd sleep.
 func settle(t *testing.T, m Model, cmd tea.Cmd) Model {
 	t.Helper()
-	if cmd == nil {
-		return m
+	for i := 0; cmd != nil && i < 20; i++ {
+		msg := cmd()
+		if msg == nil {
+			return m
+		}
+		var updated tea.Model
+		updated, cmd = m.Update(msg)
+		m = updated.(Model)
+		if _, ok := msg.(deviceDirMsg); !ok {
+			return m
+		}
 	}
-	msg := cmd()
-	if msg == nil {
-		return m
-	}
-	updated, _ := m.Update(msg)
-	return updated.(Model)
+	return m
 }
 
 func press(t *testing.T, m Model, key tea.KeyMsg) (Model, tea.Cmd) {
@@ -92,7 +99,7 @@ func TestParamFormOpensBrowserStraightAwayForALeadingFileParam(t *testing.T) {
 	if m.current != screenParamForm || !m.paramForm.browsing {
 		t.Fatalf("expected Install APK to land in the file browser, current=%v browsing=%v", m.current, m.paramForm.browsing)
 	}
-	if m.paramForm.browser.dirMode {
+	if m.paramForm.browser.allowDirs || !m.paramForm.browser.allowFiles {
 		t.Fatal("an apk_path param must open a file browser, not a folder browser")
 	}
 	if got := m.paramForm.browser.picker.CurrentDirectory; got != home {
@@ -225,8 +232,8 @@ func TestParamFormFolderBrowserPicksTheCurrentFolderWithS(t *testing.T) {
 	}
 	m, cmd := press(t, m, keyEnter)
 	m = settle(t, m, cmd)
-	if !m.paramForm.browsing || !m.paramForm.browser.dirMode {
-		t.Fatalf("expected a folder browser, browsing=%v dirMode=%v", m.paramForm.browsing, m.paramForm.browser.dirMode)
+	if b := m.paramForm.browser; !m.paramForm.browsing || b.allowFiles || !b.allowDirs {
+		t.Fatalf("expected a folders-only browser, browsing=%v files=%v dirs=%v", m.paramForm.browsing, b.allowFiles, b.allowDirs)
 	}
 	if got := m.paramForm.browser.picker.CurrentDirectory; got != dest {
 		t.Fatalf("expected the browser to open at the current value %q, got %q", dest, got)
@@ -296,7 +303,7 @@ func TestParamFormEscCancelsOnlyFromTheStartFolder(t *testing.T) {
 
 func TestFileBrowserEscCancelsAtTheFilesystemRoot(t *testing.T) {
 	root := filepath.VolumeName(os.TempDir()) + string(filepath.Separator)
-	b := newFileBrowser(30, t.TempDir(), false, nil)
+	b := newFileBrowser(30, t.TempDir(), true, false, nil)
 	b.picker.CurrentDirectory = root // user walked up past where they started
 
 	_, _, ev := b.update(keyEsc, uiTextEN)

@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -14,9 +15,10 @@ import (
 )
 
 // paramFormScreen collects an action's parameter values. A param is either a
-// text field (inputs[i]) or - for actions.Param Type "file"/"dir" - a field
-// whose value is chosen in an interactive file browser instead of being
-// typed (picked[i]), so nobody has to guess a path. Both slices are indexed
+// text field (inputs[i]) or - for actions.Param Type "file"/"dir"/"path" - a
+// field whose value is chosen in an interactive file browser (on this PC or
+// on the device) instead of being typed (picked[i]), so nobody has to guess
+// a path. Both slices are indexed
 // like action.Params; the entry that doesn't apply to a param stays unused.
 type paramFormScreen struct {
 	action actions.Action
@@ -25,9 +27,11 @@ type paramFormScreen struct {
 	focus  int
 
 	// browsing is true while the file browser for Params[focus] is open; it
-	// then takes over the whole screen (see viewParamFormBrowser).
-	browsing bool
-	browser  fileBrowser
+	// then takes over the whole screen (see viewParamFormBrowser). Which of
+	// the two is in use follows from that param's Location.
+	browsing   bool
+	browser    fileBrowser   // this PC
+	devBrowser deviceBrowser // the Android device
 
 	// status is a warning shown under the fields, e.g. when submitting with a
 	// file/folder field still empty. Cleared by the next key press.
@@ -57,13 +61,29 @@ func newParamFormScreen(a actions.Action) paramFormScreen {
 }
 
 // initialPickedValue is a file/folder param's starting value: its default if
-// that names something that actually exists (and is the right kind), made
-// absolute so what the user sees is what runs - e.g. the built-in download
-// destination's "." shows up as the working directory. Otherwise empty, i.e.
-// "nothing chosen yet".
+// that names something usable, otherwise empty, i.e. "nothing chosen yet".
+//
+// On this PC the default must actually exist and be the right kind (a folder
+// for "dir", a file for "file"/"path" - so a leftover "." never silently
+// selects the working directory to push), and is made absolute so what the
+// user sees is what runs: the built-in download destination's "." shows up
+// as the working directory. On the device nothing can be checked up front, so
+// an absolute default is taken as is - except a trailing slash on a file/path
+// param, which only names where the browser should open.
 func initialPickedValue(p actions.Param) string {
 	if p.Default == "" {
 		return ""
+	}
+	if p.OnDevice() {
+		switch {
+		case !strings.HasPrefix(p.Default, "/"):
+			return ""
+		case p.Type == actions.ParamDir:
+			return path.Clean(p.Default)
+		case strings.HasSuffix(p.Default, "/"):
+			return ""
+		}
+		return p.Default
 	}
 	info, err := os.Stat(p.Default)
 	if err != nil || info.IsDir() != (p.Type == actions.ParamDir) {
@@ -114,14 +134,24 @@ func (p paramFormScreen) firstUnpicked() int {
 }
 
 // openFocusedBrowser opens the file browser for the focused file/folder
-// field, starting next to whatever is already chosen there.
+// field, starting next to whatever is already chosen there. For a device
+// field the first listing is fetched asynchronously, so the browser opens
+// empty and fills in a moment later.
 func (m Model) openFocusedBrowser() (Model, tea.Cmd) {
 	f := &m.paramForm
 	p := f.action.Params[f.focus]
-	dirMode := p.Type == actions.ParamDir
-	f.browser = newFileBrowser(m.height, browseStartDir(f.picked[f.focus], dirMode), dirMode, p.Extensions)
 	f.browsing = true
 	f.status = ""
+
+	if p.OnDevice() {
+		dir, focus := deviceStartDir(f.picked[f.focus], p.Default, p.AllowsFiles())
+		b := newDeviceBrowser(m.ctx, m.dashboard.serial, m.listDeviceDir(), m.height, dir, p.AllowsFiles(), p.AllowsDirs(), p.Extensions)
+		var cmd tea.Cmd
+		f.devBrowser, cmd = b.open(dir, focus)
+		return m, cmd
+	}
+
+	f.browser = newFileBrowser(m.height, browseStartDir(f.picked[f.focus]), p.AllowsFiles(), p.AllowsDirs(), p.Extensions)
 	return m, f.browser.picker.Init()
 }
 
@@ -153,9 +183,12 @@ func (m Model) submitParamForm() (tea.Model, tea.Cmd) {
 	f := &m.paramForm
 	if i := f.firstUnpicked(); i >= 0 {
 		f.setFocus(i)
-		if f.action.Params[i].Type == actions.ParamDir {
+		switch f.action.Params[i].Type {
+		case actions.ParamDir:
 			f.status = m.text.ParamPickFolderFirst
-		} else {
+		case actions.ParamPath:
+			f.status = m.text.ParamPickPathFirst
+		default:
 			f.status = m.text.ParamPickFileFirst
 		}
 		return m, nil
@@ -226,7 +259,11 @@ func (m Model) updateParamFormBrowsing(msg tea.Msg) (tea.Model, tea.Cmd) {
 	f := &m.paramForm
 	var cmd tea.Cmd
 	var ev fileBrowserEvent
-	f.browser, cmd, ev = f.browser.update(msg, m.text)
+	if f.action.Params[f.focus].OnDevice() {
+		f.devBrowser, cmd, ev = f.devBrowser.update(msg, m.text)
+	} else {
+		f.browser, cmd, ev = f.browser.update(msg, m.text)
+	}
 
 	switch ev.kind {
 	case browseCancelled:
@@ -301,6 +338,17 @@ func ellipsizeLeft(s string, width int) string {
 	return "…" + string(runes)
 }
 
+// browseFooter picks the key legend for what a browser can pick.
+func browseFooter(t uiText, files, dirs bool) string {
+	switch {
+	case files && dirs:
+		return t.BrowsePathFooter
+	case dirs:
+		return t.BrowseDirFooter
+	}
+	return t.BrowseFileFooter
+}
+
 // viewParamFormBrowser renders the open file browser as a full screen - like
 // the APK Info tool's picker, and for the same reason: file names and paths
 // are long and need the whole terminal width, which the dashboard's right
@@ -313,23 +361,34 @@ func (m Model) viewParamFormBrowser() string {
 		label = p.Name
 	}
 
-	footer := m.text.BrowseFileFooter
-	if f.browser.dirMode {
-		footer = m.text.BrowseDirFooter
-	}
-
 	// The status slot is always exactly one line (blank when there's no
 	// message), so the footer never jumps around - see fileBrowserHeight's
 	// line budget.
-	status := ""
-	if f.browser.status != "" {
-		status = m.styles.Warn.Render(f.browser.status)
+	var folderLabel, folder, list, status string
+	if p.OnDevice() {
+		b := f.devBrowser
+		folderLabel, folder, list = m.text.BrowseDeviceFolderLabel, b.cwd, b.view(m.text)
+		if folder == "" {
+			folder = b.startDir // first listing still on its way
+		}
+		switch {
+		case b.status != "":
+			status = m.styles.Warn.Render(b.status)
+		case b.loading:
+			status = m.styles.Subtle.Render(m.text.BrowseLoading)
+		}
+	} else {
+		b := f.browser
+		folderLabel, folder, list = m.text.BrowseFolderLabel, b.picker.CurrentDirectory, strings.TrimSuffix(b.picker.View(), "\n")
+		if b.status != "" {
+			status = m.styles.Warn.Render(b.status)
+		}
 	}
 
 	return m.styles.Title.Render(m.text.AppTitle+" - "+f.action.Name) + "\n\n" +
 		m.styles.Highlight.Render(label) + "\n" +
-		m.styles.Subtle.Render(m.text.BrowseFolderLabel+" "+f.browser.picker.CurrentDirectory) + "\n" +
-		strings.TrimSuffix(f.browser.picker.View(), "\n") + "\n" +
+		m.styles.Subtle.Render(folderLabel+" "+folder) + "\n" +
+		list + "\n" +
 		status + "\n" +
-		m.styles.Subtle.Render(footer)
+		m.styles.Subtle.Render(browseFooter(m.text, p.AllowsFiles(), p.AllowsDirs()))
 }

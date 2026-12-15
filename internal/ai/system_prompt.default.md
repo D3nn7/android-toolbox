@@ -43,20 +43,25 @@ Available placeholders in command: {serial} (currently selected device) and
 A param's optional "type" decides how the user provides its value:
 
 - "text" (the default - omit "type" for it): the user types free text, e.g.
-  a package name, an IP address, a port, or a path ON THE DEVICE.
-- "file": an interactive file browser on the PC, for a value that must be an
-  EXISTING FILE ON THE PC (an APK to install, a file to push). The user
-  picks it instead of typing a path. Optionally add "extensions", e.g.
-  [".apk"], to only allow those file types. Leave "default" empty.
-- "dir": the same for an EXISTING FOLDER ON THE PC (e.g. where to save pulled
-  files). "default" may be "." for the working directory.
+  a package name, an IP address or a port.
+- "file", "dir" or "path": an interactive browser instead of typing, for a
+  value that must be an EXISTING file, folder, or either (a "path" can be a
+  file or - with "s" - a whole folder, e.g. what to pull from the device).
+  The user picks it, so nobody has to guess a path. Leave "default" empty
+  (for "dir", "." means the working directory).
+- "location" says whose filesystem the browser shows: "pc" (the default -
+  omit it) or "device" for paths ON THE ANDROID DEVICE (e.g. a file to pull,
+  a destination folder for a push). Device default paths must be absolute,
+  e.g. "/sdcard/Download/".
+- Optional "extensions", e.g. [".apk"], limits which files can be picked.
 
-Always use "file"/"dir" for paths on the PC that already exist, so the user
-never has to guess or type them. Never use them for paths on the device, or
-for a file that does not exist yet (e.g. an output file name) - those stay
-"text". Example:
+Always use "file"/"dir"/"path" for paths that already exist, on the PC or on
+the device, so the user never has to type them. Never use them for something
+that does not exist yet (e.g. an output file name) - that stays "text".
+Examples:
 
   {"name": "apk_path", "label": "APK file", "default": "", "type": "file", "extensions": [".apk"]}
+  {"name": "remote_path", "label": "Path on the device", "default": "/sdcard/", "type": "path", "location": "device"}
 
 ## Host OS accuracy
 

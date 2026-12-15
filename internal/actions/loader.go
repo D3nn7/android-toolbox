@@ -26,13 +26,18 @@ func validateAction(a Action) error {
 		return fmt.Errorf("tool 'shell' requires a non-empty command")
 	}
 	// Param's own struct tags are never evaluated (Action.Params has no
-	// "dive"), so its one enumerated field is checked by hand: a typo like
+	// "dive"), so its enumerated fields are checked by hand: a typo like
 	// "type: flie" must be reported, not silently fall back to a text field.
 	for _, p := range a.Params {
 		switch p.Type {
-		case "", ParamText, ParamFile, ParamDir:
+		case "", ParamText, ParamFile, ParamDir, ParamPath:
 		default:
-			return fmt.Errorf("param %q has unknown type %q (use text, file or dir)", p.Name, p.Type)
+			return fmt.Errorf("param %q has unknown type %q (use text, file, dir or path)", p.Name, p.Type)
+		}
+		switch p.Location {
+		case "", LocationPC, LocationDevice:
+		default:
+			return fmt.Errorf("param %q has unknown location %q (use pc or device)", p.Name, p.Location)
 		}
 	}
 	return nil
@@ -146,7 +151,8 @@ var builtinActions = sync.OnceValue(func() map[string]Action {
 // built-in param gained a "type" (e.g. Install APK's file browser) would
 // otherwise never see it. For a built-in action, any param that doesn't
 // declare its own type inherits the type (and file extensions) of the
-// same-named param in the shipped default. An explicit "type: text" counts
+// same-named param in the shipped default (plus its location and file
+// extensions). An explicit "type: text" counts
 // as a deliberate choice and is kept; user-created and AI-generated
 // actions are never touched.
 func inheritBuiltinParamTypes(a Action) Action {
@@ -165,6 +171,9 @@ func inheritBuiltinParamTypes(a Action) Action {
 	for i, p := range params {
 		if d, ok := defParams[p.Name]; ok && p.Type == "" && d.Type != "" {
 			params[i].Type = d.Type
+			if p.Location == "" {
+				params[i].Location = d.Location
+			}
 			if len(p.Extensions) == 0 {
 				params[i].Extensions = d.Extensions
 			}

@@ -92,7 +92,7 @@ func TestBuildUserPromptOmitsExistingIDsWhenEditingAnAction(t *testing.T) {
 
 func TestActionDraftCarriesParamTypeAndExtensions(t *testing.T) {
 	draft, err := parseActionDraft(`{"id":"install-x","name":"Install X","tool":"adb","command":"install \"{apk}\"",
-		"params":[{"name":"apk","label":"APK","default":"","type":"file","extensions":[".apk"]},{"name":"pkg","label":"Package","default":""}]}`)
+		"params":[{"name":"apk","label":"APK","default":"","type":"file","extensions":[".apk"]},{"name":"pkg","label":"Package","default":""},{"name":"rp","label":"On device","default":"/sdcard/","type":"path","location":"device"}]}`)
 	if err != nil {
 		t.Fatalf("parseActionDraft: %v", err)
 	}
@@ -105,7 +105,14 @@ func TestActionDraftCarriesParamTypeAndExtensions(t *testing.T) {
 		t.Fatalf("a param without a type must stay untyped (text), got %+v", a.Params[1])
 	}
 
+	if p := a.Params[2]; p.Type != actions.ParamPath || !p.OnDevice() {
+		t.Fatalf("expected the device path param's type/location to survive ToAction, got %+v", p)
+	}
+
 	back := ActionDraftFromAction(a)
+	if back.Params[2].Location != "device" || back.Params[2].Type != "path" {
+		t.Fatalf("expected the location to survive ActionDraftFromAction, got %+v", back.Params[2])
+	}
 	if back.Params[0].Type != "file" || back.Params[0].Extensions[0] != ".apk" {
 		t.Fatalf("expected the type/extensions to survive ActionDraftFromAction, got %+v", back.Params[0])
 	}

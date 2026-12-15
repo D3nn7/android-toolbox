@@ -15,9 +15,10 @@ import (
 // filepicker the APK Info tool uses, wrapped with the handful of behaviors
 // this app needs on top of it:
 //
-//   - file mode: enter opens a folder or picks a file (restricted to the
+//   - files: enter opens a folder or picks a file (restricted to the
 //     param's extensions, case-insensitively);
-//   - dir mode: enter opens a folder, "s" picks the folder currently shown;
+//   - folders: enter opens a folder, "s" picks the folder currently shown;
+//   - both ("path" params): enter picks a file, "s" picks the folder;
 //   - esc goes up one level and only cancels once back at the starting
 //     folder (or the filesystem root), so backing out of a wrong subfolder
 //     never throws the user out of the browser.
@@ -30,10 +31,11 @@ import (
 // ever set for a file the user actually pressed enter on, so that is used
 // instead.
 type fileBrowser struct {
-	picker     filepicker.Model
-	dirMode    bool
-	extensions []string
-	startDir   string
+	picker filepicker.Model
+	// allowFiles / allowDirs say what can be picked (at least one is set).
+	allowFiles, allowDirs bool
+	extensions            []string
+	startDir              string
 
 	// status is a transient message under the list (e.g. "Only .apk files
 	// can be selected."), cleared by the next key press.
@@ -67,20 +69,18 @@ func fileBrowserHeight(totalHeight int) int {
 	return h
 }
 
-// browseStartDir picks where a browser opens: next to the currently chosen
-// path if there is one that still exists, otherwise the user's home
-// directory (falling back to the working directory), the same default the
-// APK Info tool uses.
-func browseStartDir(current string, dirMode bool) string {
+// browseStartDir picks where a browser opens: in the currently chosen folder,
+// or next to the currently chosen file, if that still exists; otherwise the
+// user's home directory (falling back to the working directory), the same
+// default the APK Info tool uses.
+func browseStartDir(current string) string {
 	if current != "" {
 		if info, err := os.Stat(current); err == nil {
 			if abs, err := filepath.Abs(current); err == nil {
 				if info.IsDir() {
 					return abs
 				}
-				if !dirMode {
-					return filepath.Dir(abs)
-				}
+				return filepath.Dir(abs)
 			}
 		}
 	}
@@ -93,12 +93,12 @@ func browseStartDir(current string, dirMode bool) string {
 	return "."
 }
 
-func newFileBrowser(totalHeight int, startDir string, dirMode bool, extensions []string) fileBrowser {
+func newFileBrowser(totalHeight int, startDir string, allowFiles, allowDirs bool, extensions []string) fileBrowser {
 	extensions = cleanExtensions(extensions)
 	fp := filepicker.New()
 	fp.Styles = androidFilePickerStyles()
 	fp.CurrentDirectory = startDir
-	fp.FileAllowed = !dirMode
+	fp.FileAllowed = allowFiles
 	// DirAllowed stays false: folders are always navigable regardless (the
 	// picker opens them on enter), and enabling it only adds the stale
 	// "selected a folder" reports described on fileBrowser.
@@ -109,7 +109,7 @@ func newFileBrowser(totalHeight int, startDir string, dirMode bool, extensions [
 	fp.SetHeight(fileBrowserHeight(totalHeight))
 
 	switch {
-	case dirMode:
+	case !allowFiles:
 		// Nothing but folders is selectable, so dim every file: no real file
 		// name ends in "/", which makes the picker grey them all out.
 		fp.AllowedTypes = []string{"/"}
@@ -122,7 +122,7 @@ func newFileBrowser(totalHeight int, startDir string, dirMode bool, extensions [
 		}
 	}
 
-	return fileBrowser{picker: fp, dirMode: dirMode, extensions: extensions, startDir: startDir}
+	return fileBrowser{picker: fp, allowFiles: allowFiles, allowDirs: allowDirs, extensions: extensions, startDir: startDir}
 }
 
 // cleanExtensions makes ".apk" out of "apk" (a hand-written
@@ -186,7 +186,7 @@ func (b fileBrowser) update(msg tea.Msg, t uiText) (fileBrowser, tea.Cmd, fileBr
 			// Otherwise esc falls through to the picker's own Back binding
 			// and goes up one level.
 		case "s":
-			if b.dirMode {
+			if b.allowDirs {
 				return b, nil, fileBrowserEvent{kind: browsePicked, path: b.picker.CurrentDirectory}
 			}
 		}

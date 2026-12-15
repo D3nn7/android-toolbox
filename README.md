@@ -277,21 +277,39 @@ command: 'install -r "{apk_path}"'
 | Value | Effect |
 |---|---|
 | `text` *(default)* | Free text field |
-| `file` | Interactive file browser on this PC - pick an existing file instead of typing its path. Optional `extensions: [".apk"]` greys out and rejects other files (case-insensitive) |
-| `dir` | The same for an existing folder on this PC (e.g. a download destination): `enter` opens a folder, `s` takes the folder currently shown |
+| `file` | Interactive browser - pick an existing file instead of typing its path. Optional `extensions: [".apk"]` greys out and rejects other files (case-insensitive) |
+| `dir` | The same for an existing folder (e.g. a download destination): `enter` opens a folder, `s` takes the folder currently shown |
+| `path` | A file *or* a folder: `enter` picks a file, `s` takes the folder shown (e.g. what to pull from the device or push to it) |
 
-A form that starts with an empty `file`/`dir` field opens the browser
-straight away (like the APK Info tool); `esc` goes up one folder and, back at
-the start, returns to the form. The action can't run while such a field is
-still empty. `default` pre-selects a value only if it names an existing
-file/folder (`.` for a `dir` means the working directory). Paths on the
-*device* can't be browsed this way and stay `text`.
+**Param `location`** (optional, for `file`/`dir`/`path`) says whose filesystem
+the browser shows: `pc` *(default)* or `device`. A device browser lists the
+selected phone's folders over `adb` (folders first, hidden entries left out,
+`/sdcard` and other symlinked folders work); a folder that doesn't exist on
+the device falls back to its parent, and an unreadable one is reported
+instead of silently shown empty.
 
-The built-in actions (Install APK, Push File, Pull File's destination) use
-these types. If your `actions.yaml` was seeded before that, they still get
-the browser: a built-in action's param without a `type` inherits the shipped
-one at load time (your file isn't rewritten; an explicit `type: text` is
-respected).
+```yaml
+params:
+  - name: remote_path
+    label: "Path on the device"
+    type: path
+    location: device
+    default: "/sdcard/Download/"   # where the browser opens
+```
+
+A form that starts with an empty browser field opens it straight away (like
+the APK Info tool); `esc` goes up one folder and, back at the start, returns
+to the form. The action can't run while such a field is still empty.
+`default` pre-selects a value only if it's usable: on the PC it must exist
+(`.` for a `dir` means the working directory; a folder is never pre-selected
+for `file`/`path`); on the device an absolute path is taken as is, except a
+trailing `/` on `file`/`path`, which only says where to open the browser.
+Things that don't exist yet (an output file name) stay `text`.
+
+The built-in actions (Install APK, Push File, Pull File) use these types. If
+your `actions.yaml` was seeded before that, they still get the browsers: a
+built-in action's param without a `type` inherits the shipped one at load
+time (your file isn't rewritten; an explicit `type: text` is respected).
 
 After saving the file, it's reloaded on the next start (or as soon as the
 action list is opened again). Invalid individual entries are reported by

@@ -15,8 +15,10 @@ type Param struct {
 	Name    string `json:"name"`
 	Label   string `json:"label"`
 	Default string `json:"default"`
-	// Type is "text" (or empty), "file" or "dir" - see actions.Param.Type.
+	// Type is "text" (or empty), "file", "dir" or "path", Location "pc" (or
+	// empty) or "device" - see actions.Param.
 	Type       string   `json:"type,omitempty"`
+	Location   string   `json:"location,omitempty"`
 	Extensions []string `json:"extensions,omitempty"`
 }
 
@@ -41,7 +43,7 @@ type ActionDraft struct {
 func (d ActionDraft) ToAction() actions.Action {
 	params := make([]actions.Param, len(d.Params))
 	for i, p := range d.Params {
-		params[i] = actions.Param{Name: p.Name, Label: p.Label, Default: p.Default, Type: actions.ParamType(p.Type), Extensions: p.Extensions}
+		params[i] = actions.Param{Name: p.Name, Label: p.Label, Default: p.Default, Type: actions.ParamType(p.Type), Location: actions.ParamLocation(p.Location), Extensions: p.Extensions}
 	}
 	return actions.Action{
 		ID:          d.ID,
@@ -61,7 +63,7 @@ func (d ActionDraft) ToAction() actions.Action {
 func ActionDraftFromAction(a actions.Action) ActionDraft {
 	params := make([]Param, len(a.Params))
 	for i, p := range a.Params {
-		params[i] = Param{Name: p.Name, Label: p.Label, Default: p.Default, Type: string(p.Type), Extensions: p.Extensions}
+		params[i] = Param{Name: p.Name, Label: p.Label, Default: p.Default, Type: string(p.Type), Location: string(p.Location), Extensions: p.Extensions}
 	}
 	return ActionDraft{
 		ID:          a.ID,

@@ -19,12 +19,29 @@ const (
 	// ParamText (also the meaning of an empty Type) is free text typed into
 	// an input field - the original and still default behavior.
 	ParamText ParamType = "text"
-	// ParamFile opens an interactive file browser on this PC so the user
-	// picks an existing file instead of typing/guessing its path.
+	// ParamFile opens an interactive browser so the user picks an existing
+	// file instead of typing/guessing its path.
 	ParamFile ParamType = "file"
-	// ParamDir is ParamFile's counterpart for an existing folder on this PC
-	// (e.g. a download destination).
+	// ParamDir is ParamFile's counterpart for an existing folder (e.g. a
+	// download destination).
 	ParamDir ParamType = "dir"
+	// ParamPath accepts either: a file, or - with "s" - the folder currently
+	// shown (e.g. what to pull from the device, where a whole folder is as
+	// valid as a single file).
+	ParamPath ParamType = "path"
+)
+
+// ParamLocation says which filesystem a file/dir/path param's browser looks
+// at.
+type ParamLocation string
+
+const (
+	// LocationPC (also the meaning of an empty Location) browses this
+	// computer.
+	LocationPC ParamLocation = "pc"
+	// LocationDevice browses the selected Android device, listing folders
+	// over adb.
+	LocationDevice ParamLocation = "device"
 )
 
 // Param describes a single user-supplied value an action's command can
@@ -34,21 +51,34 @@ type Param struct {
 	Label   string `yaml:"label"`
 	Default string `yaml:"default"`
 	// Type selects how the value is collected: "" / "text" (default) is a
-	// plain text field, "file" / "dir" an interactive browser for a local
-	// file / folder. Only describes the *local* PC - a path on the device
-	// can't be browsed this way and stays text.
+	// plain text field, "file" / "dir" / "path" an interactive browser for
+	// an existing file / folder / either.
 	Type ParamType `yaml:"type,omitempty"`
-	// Extensions restricts a "file" param's browser to files with one of
-	// these suffixes (e.g. [".apk"]), matched case-insensitively. Empty
-	// allows every file. Ignored for other types.
+	// Location is where such a browser looks: "" / "pc" (default) this
+	// computer, "device" the selected Android device. Ignored for text.
+	Location ParamLocation `yaml:"location,omitempty"`
+	// Extensions restricts which files the browser accepts to those with one
+	// of these suffixes (e.g. [".apk"]), matched case-insensitively. Empty
+	// allows every file. Ignored for text and dir.
 	Extensions []string `yaml:"extensions,omitempty"`
 }
 
 // IsPicker reports whether the TUI collects this param through a file/folder
 // browser rather than a text field.
 func (p Param) IsPicker() bool {
-	return p.Type == ParamFile || p.Type == ParamDir
+	return p.Type == ParamFile || p.Type == ParamDir || p.Type == ParamPath
 }
+
+// OnDevice reports whether this param's browser looks at the Android device
+// rather than this computer.
+func (p Param) OnDevice() bool {
+	return p.IsPicker() && p.Location == LocationDevice
+}
+
+// AllowsFiles / AllowsDirs say what the browser may pick: files, folders, or
+// (for "path") both.
+func (p Param) AllowsFiles() bool { return p.Type == ParamFile || p.Type == ParamPath }
+func (p Param) AllowsDirs() bool  { return p.Type == ParamDir || p.Type == ParamPath }
 
 // Action is one entry in actions.yaml.
 type Action struct {

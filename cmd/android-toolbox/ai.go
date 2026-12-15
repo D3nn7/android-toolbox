@@ -85,12 +85,15 @@ func newAICmd() *cobra.Command {
 	return cmd
 }
 
-// paramTypeSuffix is ", type=file" for a file/folder param and nothing for
+// paramTypeSuffix is ", type=file" (or ", type=path, location=device") for a file/folder param and nothing for
 // the (default) text kind, so the proposal preview only mentions it when it
 // matters.
 func paramTypeSuffix(p actions.Param) string {
-	if p.IsPicker() {
-		return ", type=" + string(p.Type)
+	if !p.IsPicker() {
+		return ""
 	}
-	return ""
+	if p.OnDevice() {
+		return ", type=" + string(p.Type) + ", location=device"
+	}
+	return ", type=" + string(p.Type)
 }

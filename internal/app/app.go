@@ -88,7 +88,10 @@ type Model struct {
 	// (see dashboardScreen.livePreviewRunID).
 	livePreviewSeq int
 
-	adbClient      *adb.Client
+	adbClient *adb.Client
+	// deviceLister overrides how device file browsers list a folder (see
+	// listDeviceDir); nil means the real adbClient. Only tests set it.
+	deviceLister   deviceLister
 	adbTool        toolsmanager.ResolvedTool
 	scrcpyLauncher *scrcpy.Launcher
 	executor       *actions.Executor
