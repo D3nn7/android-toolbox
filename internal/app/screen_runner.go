@@ -8,6 +8,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"android-toolbox/internal/actions"
 )
@@ -27,7 +28,12 @@ type runnerScreen struct {
 	runID    int
 	action   actions.Action
 	viewport viewport.Model
+	// lines holds the output as received, one entry per line the action
+	// printed (this is what "N lines of output" counts); wrapped is the same
+	// text soft-wrapped to the viewport's width - the viewport itself would
+	// cut an over-wide line off instead of wrapping it (see addLine).
 	lines    []string
+	wrapped  []string
 	events   chan streamEvent
 	cancel   context.CancelFunc
 	finished bool
@@ -72,6 +78,45 @@ func newRunnerScreen(ctx context.Context, executor *actions.Executor, a actions.
 	return r, startCmd
 }
 
+// addLine appends one line of output and shows it, scrolled to the bottom.
+//
+// Lines are wrapped here because bubbles' viewport doesn't: it truncates
+// anything wider than itself (only scrolling sideways with left/right shows
+// the rest), which cut e.g. a failed install's reason - "Failure
+// [INSTALL_FAILED_...]" - off the end of the line.
+func (r *runnerScreen) addLine(line string) {
+	r.lines = append(r.lines, line)
+	r.wrapped = append(r.wrapped, wrapOutputLine(line, r.viewport.Width))
+	r.showOutput(true)
+}
+
+// rewrap re-flows all output to the viewport's current width after a
+// resize. Whoever was reading the end of the output keeps reading the end.
+func (r *runnerScreen) rewrap() {
+	atBottom := r.viewport.AtBottom()
+	r.wrapped = r.wrapped[:0]
+	for _, l := range r.lines {
+		r.wrapped = append(r.wrapped, wrapOutputLine(l, r.viewport.Width))
+	}
+	r.showOutput(atBottom)
+}
+
+func (r *runnerScreen) showOutput(toBottom bool) {
+	r.viewport.SetContent(strings.Join(r.wrapped, "\n"))
+	if toBottom {
+		r.viewport.GotoBottom()
+	}
+}
+
+// wrapOutputLine soft-wraps a (possibly styled) output line to width cells,
+// at spaces where it can and mid-word (long paths) where it must.
+func wrapOutputLine(line string, width int) string {
+	if width < 1 {
+		return line
+	}
+	return ansi.Wrap(line, width, "")
+}
+
 func waitForStreamEvent(runID int, ch chan streamEvent) tea.Cmd {
 	return func() tea.Msg {
 		ev, ok := <-ch
@@ -95,13 +140,10 @@ func (m Model) updateRunner(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.done {
 			m.runner.finished = true
 			m.runner.exitErr = msg.err
-			m.runner.viewport.SetContent(strings.Join(m.runner.lines, "\n"))
-			m.runner.viewport.GotoBottom()
+			m.runner.showOutput(true)
 			return m, nil
 		}
-		m.runner.lines = append(m.runner.lines, m.renderOutputLine(m.runner.action.Format, msg.line))
-		m.runner.viewport.SetContent(strings.Join(m.runner.lines, "\n"))
-		m.runner.viewport.GotoBottom()
+		m.runner.addLine(m.renderOutputLine(m.runner.action.Format, msg.line))
 		return m, waitForStreamEvent(m.runner.runID, m.runner.events)
 
 	case tea.KeyMsg:

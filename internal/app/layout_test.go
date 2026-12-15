@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"android-toolbox/internal/actions"
 	"android-toolbox/internal/config"
@@ -256,5 +258,62 @@ func TestViewNeverWritesToTheVeryLastRow(t *testing.T) {
 	lines := strings.Split(out, "\n")
 	if len(lines) >= m.height {
 		t.Fatalf("rendered %d lines for a %d-row terminal - must be < height to leave the last row untouched", len(lines), m.height)
+	}
+}
+
+// bubbles' viewport cuts an over-wide line off instead of wrapping it, which
+// hid the reason of a failed install ("Failure [INSTALL_FAILED_...]") that
+// sits at the end of a long adb line. Runner output must wrap, whole.
+func TestRunnerWrapsLongOutputLinesInsteadOfCuttingThem(t *testing.T) {
+	long := "adb: failed to install /Users/someone/Downloads/WhatsApp_2.26.48.78_APKPure.apk: " +
+		"Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected: Update version code 2026048078 is older than current 2026048099]"
+
+	for _, width := range []int{160, 100, 60} {
+		m := New(context.Background(), config.Paths{}, config.Settings{}, config.State{}, nil)
+		updated, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: 40})
+		m = updated.(Model)
+		m.current = screenRunner
+		m.runner.action = actions.Action{Name: "Install APK"}
+		m.runner.addLine("Performing Streamed Install")
+		m.runner.addLine(long)
+		m.runner.finished = true
+
+		view := ansi.Strip(m.View())
+		// Rows of the right pane are cut out of the framed screen; rejoin the
+		// wrapped pieces and compare against the original text.
+		var pane []string
+		for _, l := range strings.Split(view, "\n") {
+			if i := strings.LastIndex(l, "│ "); i >= 0 {
+				pane = append(pane, strings.TrimRight(strings.TrimSuffix(strings.TrimRight(l[i+len("│ "):], " "), "│"), " "))
+			}
+		}
+		flat := strings.Join(strings.Fields(strings.Join(pane, " ")), "")
+		want := strings.Join(strings.Fields(long), "")
+		if !strings.Contains(flat, want) {
+			t.Errorf("width %d: the long line must show in full (wrapped), got:\n%s", width, view)
+		}
+		if !strings.Contains(view, "(2 lines of output)") {
+			t.Errorf("width %d: wrapping must not change the line count, got:\n%s", width, view)
+		}
+	}
+}
+
+// A resize re-flows output that was already wrapped at the old width.
+func TestRunnerRewrapsOnResize(t *testing.T) {
+	long := strings.Repeat("word ", 40) + "END"
+	m := New(context.Background(), config.Paths{}, config.Settings{}, config.State{}, nil)
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 200, Height: 40})
+	m = updated.(Model)
+	m.current = screenRunner
+	m.runner.addLine(long)
+	wide := len(m.runner.wrapped[0])
+
+	updated, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	m = updated.(Model)
+	if got := strings.Count(m.runner.wrapped[0], "\n"); got < 2 {
+		t.Fatalf("expected the line to re-wrap into several rows at the narrower width, got %d newlines (wide form was %d bytes)", got, wide)
+	}
+	if !strings.Contains(strings.Join(strings.Fields(m.runner.wrapped[0]), " "), "word END") {
+		t.Fatalf("re-wrapping lost text: %q", m.runner.wrapped[0])
 	}
 }

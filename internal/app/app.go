@@ -264,6 +264,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			runnerViewportHeight = 1
 		}
 		m.runner.viewport.Height = runnerViewportHeight
+		m.runner.rewrap()
 
 	case tea.KeyMsg:
 		if msg.String() == "ctrl+c" {
