@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
@@ -33,7 +34,7 @@ func newConfirmScreen(a actions.Action, params map[string]string, t uiText, them
 
 	dialog := huh.NewConfirm().
 		Title(fmt.Sprintf(t.ConfirmTitleFmt, a.Name)).
-		Description(a.Description).
+		Description(confirmDescription(a, params)).
 		Affirmative(t.ConfirmYes).
 		Negative(t.ConfirmNo).
 		Value(result).
@@ -47,6 +48,32 @@ func newConfirmScreen(a actions.Action, params map[string]string, t uiText, them
 	dialog.Focus()
 
 	return confirmScreen{action: a, params: params, dialog: dialog, result: result}
+}
+
+// confirmDescription is the dialog's text: the action's description followed
+// by what it is about to be run with, one "Label: value" line per filled-in
+// param - so a destructive question names its target ("App to uninstall:
+// com.whatsapp") instead of only asking whether to run "Uninstall App".
+func confirmDescription(a actions.Action, params map[string]string) string {
+	var lines []string
+	for _, p := range a.Params {
+		value := params[p.Name]
+		if value == "" {
+			continue
+		}
+		label := p.Label
+		if label == "" {
+			label = p.Name
+		}
+		lines = append(lines, label+": "+value)
+	}
+	switch {
+	case len(lines) == 0:
+		return a.Description
+	case a.Description == "":
+		return strings.Join(lines, "\n")
+	}
+	return a.Description + "\n\n" + strings.Join(lines, "\n")
 }
 
 func (m Model) updateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {

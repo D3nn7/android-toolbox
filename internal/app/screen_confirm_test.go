@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -100,5 +101,48 @@ func TestConfirmDialogArrowToggleThenEnterAccepts(t *testing.T) {
 	m = updated.(Model)
 	if m.current != screenRunner {
 		t.Fatalf("expected enter after toggling to Yes to run the action, current = %v", m.current)
+	}
+}
+
+func TestConfirmDescriptionNamesWhatTheActionIsRunWith(t *testing.T) {
+	a := actions.Action{
+		Name: "Uninstall App", Description: "Uninstalls a package from the device",
+		Params: []actions.Param{
+			{Name: "package", Label: "App to uninstall"},
+			{Name: "note"},                  // no label: falls back to the name
+			{Name: "empty", Label: "Empty"}, // nothing entered: not worth a line
+		},
+	}
+	got := confirmDescription(a, map[string]string{"package": "com.whatsapp", "note": "x", "empty": ""})
+	want := "Uninstalls a package from the device\n\nApp to uninstall: com.whatsapp\nnote: x"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+
+	// Without params (Reboot, Clear Log Buffer, ...) it is just the description.
+	if got := confirmDescription(actions.Action{Description: "Reboots"}, nil); got != "Reboots" {
+		t.Fatalf("got %q", got)
+	}
+	// Without a description the values stand alone, no leading blank lines.
+	if got := confirmDescription(actions.Action{Params: a.Params[:1]}, map[string]string{"package": "p"}); got != "App to uninstall: p" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// The point of it all: after picking an app, the question names the app.
+func TestConfirmationAfterPickingAnAppNamesThePackage(t *testing.T) {
+	pk := newFakePackages()
+	m := openPackages(t, pk, uninstallAction())
+	m = typeText(t, m, "whats")
+	m, _ = press(t, m, keyEnter)
+
+	if m.current != screenConfirm {
+		t.Fatalf("expected the confirmation, current=%v", m.current)
+	}
+	out := m.View()
+	for _, want := range []string{`Really run "Uninstall App"?`, "App to uninstall: com.whatsapp"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expected the confirmation to show %q, got:\n%s", want, out)
+		}
 	}
 }
