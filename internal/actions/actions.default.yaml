@@ -9,7 +9,13 @@
 #   category    grouping in the action list
 #   tool        adb | scrcpy | shell
 #   command     the command to run (see below)
-#   params      optional list of {name,label,default} placeholders
+#   params      optional list of {name,label,default,type,location,extensions}
+#               placeholders. type: text (default) = free text field;
+#               file / dir / path = interactive browser for an existing file /
+#               folder / either (no more guessing paths); location: pc
+#               (default) or device picks which filesystem it browses (the
+#               device is listed over adb); extensions limits the browser to
+#               e.g. [".apk"].
 #   confirm     true = ask for confirmation before running (for destructive actions)
 #   interactive true = a real terminal handover (e.g. an open shell)
 #   format      optional: highlights the output in the TUI instead of showing
@@ -102,9 +108,12 @@
   params:
     - name: remote_path
       label: "Path on the device"
+      type: path
+      location: device
       default: "/sdcard/Download/"
     - name: local_path
       label: "Destination folder on this PC"
+      type: dir
       default: "."
 
 - id: file-push
@@ -115,10 +124,13 @@
   command: 'push "{local_path}" "{remote_path}"'
   params:
     - name: local_path
-      label: "File on this PC"
-      default: "."
+      label: "File or folder on this PC"
+      type: path
+      default: ""
     - name: remote_path
-      label: "Destination path on the device"
+      label: "Destination folder on the device"
+      type: dir
+      location: device
       default: "/sdcard/Download/"
 
 - id: screenshot
@@ -152,6 +164,8 @@
   params:
     - name: apk_path
       label: "Path to the APK file"
+      type: file
+      extensions: [".apk"]
       default: ""
 
 - id: apps-uninstall

@@ -88,7 +88,10 @@ type Model struct {
 	// (see dashboardScreen.livePreviewRunID).
 	livePreviewSeq int
 
-	adbClient      *adb.Client
+	adbClient *adb.Client
+	// deviceLister overrides how device file browsers list a folder (see
+	// listDeviceDir); nil means the real adbClient. Only tests set it.
+	deviceLister   deviceLister
 	adbTool        toolsmanager.ResolvedTool
 	scrcpyLauncher *scrcpy.Launcher
 	executor       *actions.Executor
@@ -382,7 +385,13 @@ func (m Model) View() string {
 	case screenDeviceSelect:
 		out = m.viewDeviceSelect()
 	case screenDashboard, screenParamForm, screenConfirm, screenRunner:
-		out = m.viewDashboardCluster()
+		if m.current == screenParamForm && m.paramForm.browsing {
+			// The file browser for a file/folder param takes over the whole
+			// terminal instead of living in the right pane (long paths).
+			out = m.viewParamFormBrowser()
+		} else {
+			out = m.viewDashboardCluster()
+		}
 	case screenAI:
 		out = m.viewAI()
 	case screenRecover:

@@ -148,6 +148,43 @@ failing the whole file (see `ActionSet.Invalid`). See the README's
 ["Extending actions"](README.md#extending-actions-actionsyaml) section for
 the field-level contract (`tool`/`command`/`params`/`confirm`/`interactive`/`format`/`live_preview`).
 
+### Param types (`text` / `file` / `dir` / `path`, `location: pc|device`)
+
+`actions.Param.Type` makes the param form collect a path through an
+interactive browser instead of a text field; `Location` says whether that
+browser shows this PC (`internal/app/filebrowser.go`, a wrapped bubbles
+`filepicker`) or the Android device (`internal/app/devicebrowser.go`, with the
+folder listing in `adb.Client.ListDir`). Both are opened from
+`screen_paramform.go` and share keys, pick rules and the screen layout.
+Non-obvious decisions:
+
+- **Built-in params inherit `type`/`location`/`extensions` at load time**
+  (`actions.inheritBuiltinParamTypes`, called from `Load`). `actions.yaml` is
+  seeded from the embedded default exactly once, so without this anyone who
+  installed earlier would never get a browser. Only built-in IDs are touched,
+  only params whose `type` is empty (an explicit `type: text` wins), and the
+  file on disk isn't rewritten - the same "overlay at runtime, never write
+  back" approach as `action_translations.go`.
+- **The PC browser doesn't use `filepicker.DidSelectFile`/`DirAllowed`.**
+  filepicker re-reads its *stale* pre-navigation listing right after enter
+  has opened a folder, so with `DirAllowed` it reports every opened folder as
+  a disallowed file selection (APK Info showed a bogus "Only .apk files can
+  be selected." on each one until that was fixed). Selection is read from
+  `picker.Path` instead (only ever set for a file enter was pressed on); a
+  folder is chosen with `s`, which takes the folder shown.
+- **Device listing is a controlled shell snippet, not `ls` parsing**
+  (`adb.dirListScript`): `ls` flags and output differ across Android
+  versions, whereas the snippet uses only POSIX builtins and prints
+  `d name` / `f name` / `E denied|missing`. It also makes symlinks to folders
+  (`/sdcard` itself) count as folders. It was verified against the host's
+  POSIX shell and a fake adb, **not against a real device or Android's mksh**
+  - if a device lists wrongly, look at that script first. Device paths are
+  always POSIX: use package `path`, never `path/filepath` (backslashes on
+  Windows), for them.
+- Late listing answers are handled by ids: every device listing
+  carries the browser's id and a per-browser request counter, and only the
+  answer to the latest request of the open browser is used.
+
 ## Project layout
 
 ```

@@ -11,7 +11,8 @@ An action is a JSON object with exactly the following fields:
 - tool: exactly one of "adb", "scrcpy", "shell".
 - command: the command to run (details below).
 - params: list of {"name","label","default"} for values the user should
-  enter before running. Empty array if none are needed.
+  enter before running. Empty array if none are needed. Each param may also
+  have a "type" (see "Param types" below).
 - confirm: true if the action is destructive/dangerous (e.g. delete, reset,
   uninstall, reboot) and should ask for confirmation before running.
   Otherwise false.
@@ -36,6 +37,31 @@ What "command" looks like depending on "tool":
 
 Available placeholders in command: {serial} (currently selected device) and
 {name} for each parameter name declared in params[].
+
+## Param types
+
+A param's optional "type" decides how the user provides its value:
+
+- "text" (the default - omit "type" for it): the user types free text, e.g.
+  a package name, an IP address or a port.
+- "file", "dir" or "path": an interactive browser instead of typing, for a
+  value that must be an EXISTING file, folder, or either (a "path" can be a
+  file or - with "s" - a whole folder, e.g. what to pull from the device).
+  The user picks it, so nobody has to guess a path. Leave "default" empty
+  (for "dir", "." means the working directory).
+- "location" says whose filesystem the browser shows: "pc" (the default -
+  omit it) or "device" for paths ON THE ANDROID DEVICE (e.g. a file to pull,
+  a destination folder for a push). Device default paths must be absolute,
+  e.g. "/sdcard/Download/".
+- Optional "extensions", e.g. [".apk"], limits which files can be picked.
+
+Always use "file"/"dir"/"path" for paths that already exist, on the PC or on
+the device, so the user never has to type them. Never use them for something
+that does not exist yet (e.g. an output file name) - that stays "text".
+Examples:
+
+  {"name": "apk_path", "label": "APK file", "default": "", "type": "file", "extensions": [".apk"]}
+  {"name": "remote_path", "label": "Path on the device", "default": "/sdcard/", "type": "path", "location": "device"}
 
 ## Host OS accuracy
 

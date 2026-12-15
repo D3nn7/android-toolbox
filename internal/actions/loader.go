@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/go-playground/validator/v10"
 	"gopkg.in/yaml.v3"
@@ -23,6 +24,21 @@ func validateAction(a Action) error {
 	}
 	if a.Tool == ToolShell && strings.TrimSpace(a.Command) == "" {
 		return fmt.Errorf("tool 'shell' requires a non-empty command")
+	}
+	// Param's own struct tags are never evaluated (Action.Params has no
+	// "dive"), so its enumerated fields are checked by hand: a typo like
+	// "type: flie" must be reported, not silently fall back to a text field.
+	for _, p := range a.Params {
+		switch p.Type {
+		case "", ParamText, ParamFile, ParamDir, ParamPath:
+		default:
+			return fmt.Errorf("param %q has unknown type %q (use text, file, dir or path)", p.Name, p.Type)
+		}
+		switch p.Location {
+		case "", LocationPC, LocationDevice:
+		default:
+			return fmt.Errorf("param %q has unknown location %q (use pc or device)", p.Name, p.Location)
+		}
 	}
 	return nil
 }
@@ -63,7 +79,7 @@ func Load(path string, seedYAML []byte) (ActionSet, error) {
 			continue
 		}
 		seenIDs[a.ID] = true
-		set.Actions = append(set.Actions, a)
+		set.Actions = append(set.Actions, inheritBuiltinParamTypes(a))
 	}
 
 	return set, nil
@@ -114,6 +130,57 @@ func Update(path string, updated Action) error {
 		}
 	}
 	return fmt.Errorf("action with ID %q does not exist", updated.ID)
+}
+
+// builtinActions parses DefaultActionsYAML once, keyed by action ID.
+var builtinActions = sync.OnceValue(func() map[string]Action {
+	var raw []Action
+	// Embedded and validated by this package's own tests - see
+	// defaultActionIDs for why a parse failure here isn't surfaced.
+	_ = yaml.Unmarshal(DefaultActionsYAML, &raw)
+	byID := make(map[string]Action, len(raw))
+	for _, a := range raw {
+		byID[a.ID] = a
+	}
+	return byID
+})
+
+// inheritBuiltinParamTypes upgrades an existing actions.yaml in place (at
+// load time only - the file on disk is untouched): actions.yaml is seeded
+// from DefaultActionsYAML exactly once, so a user who installed before a
+// built-in param gained a "type" (e.g. Install APK's file browser) would
+// otherwise never see it. For a built-in action, any param that doesn't
+// declare its own type inherits the type (and file extensions) of the
+// same-named param in the shipped default (plus its location and file
+// extensions). An explicit "type: text" counts
+// as a deliberate choice and is kept; user-created and AI-generated
+// actions are never touched.
+func inheritBuiltinParamTypes(a Action) Action {
+	def, ok := builtinActions()[a.ID]
+	if !ok || len(a.Params) == 0 {
+		return a
+	}
+	defParams := make(map[string]Param, len(def.Params))
+	for _, p := range def.Params {
+		defParams[p.Name] = p
+	}
+	// Copy before mutating: a.Params shares its backing array with the
+	// caller's slice.
+	params := make([]Param, len(a.Params))
+	copy(params, a.Params)
+	for i, p := range params {
+		if d, ok := defParams[p.Name]; ok && p.Type == "" && d.Type != "" {
+			params[i].Type = d.Type
+			if p.Location == "" {
+				params[i].Location = d.Location
+			}
+			if len(p.Extensions) == 0 {
+				params[i].Extensions = d.Extensions
+			}
+		}
+	}
+	a.Params = params
+	return a
 }
 
 // defaultActionIDs parses DefaultActionsYAML directly (bypassing Load's

@@ -63,8 +63,8 @@ var builtinActionTranslationsDE = map[string]actionTranslation{
 		Name:        "Datei auf Gerät übertragen",
 		Description: "Kopiert eine Datei vom PC auf das Gerät",
 		Params: map[string]string{
-			"local_path":  "Datei auf dem PC",
-			"remote_path": "Zielpfad auf dem Gerät",
+			"local_path":  "Datei oder Ordner auf dem PC",
+			"remote_path": "Zielordner auf dem Gerät",
 		},
 	},
 	"screenshot": {

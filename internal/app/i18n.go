@@ -261,6 +261,23 @@ type uiText struct {
 	APKInfoSigningV1OnlyLabel   string
 	APKInfoSigningNoneLabel     string
 
+	// Param form: file/folder fields (actions.Param Type "file"/"dir") and
+	// the browser they open.
+	ParamNothingSelected    string
+	ParamBrowseHint         string
+	ParamPickFileFirst      string
+	ParamPickFolderFirst    string
+	BrowseFolderLabel       string
+	BrowseFileFooter        string
+	BrowseDirFooter         string
+	BrowseWrongFileTypeFmt  string
+	ParamPickPathFirst      string
+	BrowsePathFooter        string
+	BrowseDeviceFolderLabel string
+	BrowseLoading           string
+	BrowseEmptyFolder       string
+	BrowseDeviceErrorFmt    string
+
 	// Emulator manager (screen_emulatorlist.go, screen_emulatorcreate.go) -
 	// the tool-select entry, the AVD list/detail/simulation screen, and the
 	// create wizard.
@@ -540,6 +557,21 @@ var uiTextEN = uiText{
 	APKInfoSigningV1OnlyLabel:   "v1 (JAR signature) - certificate details not decoded",
 	APKInfoSigningNoneLabel:     "No signature block found (unsigned or unknown format)",
 
+	ParamNothingSelected:    "(nothing selected)",
+	ParamBrowseHint:         "[enter] browse",
+	ParamPickFileFirst:      "Choose a file first - press enter to browse.",
+	ParamPickFolderFirst:    "Choose a folder first - press enter to browse.",
+	BrowseFolderLabel:       "Folder:",
+	BrowseFileFooter:        "[↑/↓] move   [enter] open/select   [esc] back",
+	BrowseDirFooter:         "[↑/↓] move   [enter] open folder   [s] use this folder   [esc] back",
+	BrowseWrongFileTypeFmt:  "Only %s files can be selected.",
+	ParamPickPathFirst:      "Choose a file or folder first - press enter to browse.",
+	BrowsePathFooter:        "[↑/↓] move   [enter] open folder/select file   [s] use this folder   [esc] back",
+	BrowseDeviceFolderLabel: "Folder on device:",
+	BrowseLoading:           "Loading...",
+	BrowseEmptyFolder:       "(empty folder)",
+	BrowseDeviceErrorFmt:    "Cannot open %s: %s",
+
 	ToolEmulatorsLabel: "Emulators",
 	ToolEmulatorsDesc:  "Create, manage, and simulate Android Virtual Devices (AVDs)",
 
@@ -810,6 +842,21 @@ var uiTextDE = uiText{
 	APKInfoCertSHA256Label:      "SHA-256:",
 	APKInfoSigningV1OnlyLabel:   "v1 (JAR-Signatur) - Zertifikatsdetails werden nicht entschlüsselt",
 	APKInfoSigningNoneLabel:     "Kein Signatur-Block gefunden (unsigniert oder unbekanntes Format)",
+
+	ParamNothingSelected:    "(nichts ausgewählt)",
+	ParamBrowseHint:         "[enter] durchsuchen",
+	ParamPickFileFirst:      "Wähle zuerst eine Datei aus - mit Enter durchsuchen.",
+	ParamPickFolderFirst:    "Wähle zuerst einen Ordner aus - mit Enter durchsuchen.",
+	BrowseFolderLabel:       "Ordner:",
+	BrowseFileFooter:        "[↑/↓] bewegen   [enter] öffnen/auswählen   [esc] zurück",
+	BrowseDirFooter:         "[↑/↓] bewegen   [enter] Ordner öffnen   [s] diesen Ordner nehmen   [esc] zurück",
+	BrowseWrongFileTypeFmt:  "Es können nur %s-Dateien ausgewählt werden.",
+	ParamPickPathFirst:      "Wähle zuerst eine Datei oder einen Ordner aus - mit Enter durchsuchen.",
+	BrowsePathFooter:        "[↑/↓] bewegen   [enter] Ordner öffnen/Datei wählen   [s] diesen Ordner nehmen   [esc] zurück",
+	BrowseDeviceFolderLabel: "Ordner auf dem Gerät:",
+	BrowseLoading:           "Lade...",
+	BrowseEmptyFolder:       "(leerer Ordner)",
+	BrowseDeviceErrorFmt:    "%s lässt sich nicht öffnen: %s",
 
 	ToolEmulatorsLabel: "Emulatoren",
 	ToolEmulatorsDesc:  "Android Virtual Devices (AVDs) erstellen, verwalten und simulieren",
