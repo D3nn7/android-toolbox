@@ -44,10 +44,12 @@ func checkForToolUpdatesCmd(ctx context.Context, paths config.Paths, state confi
 		defer cancel()
 		adbLatest, scrcpyLatest := liveCheckToolVersions(checkCtx, paths)
 
-		state.LastToolsUpdateCheckAt = time.Now().UTC().Format(time.RFC3339)
-		state.ADBLatestKnown = adbLatest
-		state.ScrcpyLatestKnown = scrcpyLatest
-		_ = config.SaveState(paths, state) // best-effort, same reasoning as checkForSelfUpdateCmd
+		// Same merge-into-disk-state reasoning as checkForSelfUpdateCmd.
+		_, _ = config.UpdateState(paths, func(s *config.State) {
+			s.LastToolsUpdateCheckAt = time.Now().UTC().Format(time.RFC3339)
+			s.ADBLatestKnown = adbLatest
+			s.ScrcpyLatestKnown = scrcpyLatest
+		})
 
 		return toolsUpdateCheckMsg{adbLatest: adbLatest, scrcpyLatest: scrcpyLatest}
 	}

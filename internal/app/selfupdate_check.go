@@ -51,9 +51,13 @@ func checkForSelfUpdateCmd(ctx context.Context, paths config.Paths, state config
 			return selfUpdateCheckMsg{}
 		}
 
-		state.LastUpdateCheckAt = time.Now().UTC().Format(time.RFC3339)
-		state.LatestKnownVersion = rel.Version
-		_ = config.SaveState(paths, state) // best-effort: a failed cache write just means we ask again next launch
+		// Only our own fields, merged into what is on disk right now: the
+		// tool-update check runs at the same time and must not be reverted.
+		// Best-effort: a failed cache write just means we ask again next launch.
+		_, _ = config.UpdateState(paths, func(s *config.State) {
+			s.LastUpdateCheckAt = time.Now().UTC().Format(time.RFC3339)
+			s.LatestKnownVersion = rel.Version
+		})
 
 		return selfUpdateCheckMsg{version: rel.Version}
 	}

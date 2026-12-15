@@ -496,7 +496,15 @@ func (m Model) applySettingsUpdateCheck(msg settingsUpdateCheckMsg) Model {
 		m.latestKnownScrcpy = msg.scrcpyLatest
 		m.state.ScrcpyLatestKnown = msg.scrcpyLatest
 	}
-	_ = config.SaveState(m.paths, m.state) // best-effort, same as the background checks
+	// Best-effort, same as the background checks - and like them it merges
+	// just these fields into what is on disk instead of saving m.state whole.
+	_, _ = config.UpdateState(m.paths, func(s *config.State) {
+		s.LastUpdateCheckAt = m.state.LastUpdateCheckAt
+		s.LastToolsUpdateCheckAt = m.state.LastToolsUpdateCheckAt
+		s.LatestKnownVersion = m.state.LatestKnownVersion
+		s.ADBLatestKnown = m.state.ADBLatestKnown
+		s.ScrcpyLatestKnown = m.state.ScrcpyLatestKnown
+	})
 
 	m.settingsScreen.checkNowStatus = m.text.SettingsCheckCompleteStatus
 	return m

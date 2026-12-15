@@ -1,8 +1,11 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
+	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -34,6 +37,14 @@ func (s State) IsFirstRun() bool {
 
 // LoadState reads state.json, returning a zero-value State if it does not
 // exist yet (i.e. this is the first run).
+//
+// Every command loads this file during initialization, so a damaged one must
+// not lock the whole tool out - it only holds a cache and a few one-time
+// decisions. Two cases are therefore tolerated instead of reported:
+//   - leftovers after the first complete JSON document (what an interrupted
+//     or overlapping write leaves behind): the first document is used;
+//   - a file that cannot be parsed at all (including an empty one): it is
+//     moved aside as state.json.corrupt and the app starts from a zero State.
 func LoadState(p Paths) (State, error) {
 	data, err := os.ReadFile(p.StateFile)
 	if os.IsNotExist(err) {
@@ -42,20 +53,85 @@ func LoadState(p Paths) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		return State{}, nil
+	}
+
 	var s State
-	if err := json.Unmarshal(data, &s); err != nil {
-		return State{}, err
+	// A Decoder stops after the first top-level value instead of rejecting
+	// whatever follows it, as json.Unmarshal does.
+	if err := json.NewDecoder(bytes.NewReader(data)).Decode(&s); err != nil {
+		// Best-effort: keep the bytes for inspection. If the move fails the
+		// next SaveState overwrites the file anyway.
+		_ = os.Rename(p.StateFile, p.StateFile+".corrupt")
+		return State{}, nil
 	}
 	return s, nil
 }
 
-// SaveState writes state.json.
+// SaveState writes state.json. The write is atomic (temp file + rename), so
+// a concurrent reader - or a second writer, e.g. the TUI's self-update and
+// tool-update checks which both fire at startup - only ever sees one
+// complete document, never a truncated or interleaved one.
 func SaveState(p Paths, s State) error {
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(p.StateFile, data, 0o644)
+	return writeFileAtomic(p.StateFile, data, 0o644)
+}
+
+// stateMu serializes UpdateState's read-modify-write within this process.
+var stateMu sync.Mutex
+
+// UpdateState applies mutate to the state currently on disk (not to a copy
+// taken earlier) and saves the result, returning it. Use it instead of
+// SaveState when only some fields change: the background checks each hold a
+// snapshot from startup, and saving that whole snapshot would silently
+// revert whatever another check stored in the meantime.
+func UpdateState(p Paths, mutate func(*State)) (State, error) {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+
+	s, err := LoadState(p)
+	if err != nil {
+		return State{}, err
+	}
+	mutate(&s)
+	return s, SaveState(p, s)
+}
+
+// writeFileAtomic replaces path with data by writing a temp file next to it
+// and renaming that over the target.
+func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	if err := os.Chmod(tmpName, perm); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	return nil
 }
 
 // MarkFirstRunComplete stamps the current time as the first-run completion
