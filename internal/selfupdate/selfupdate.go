@@ -5,6 +5,8 @@ import (
 	"archive/zip"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,6 +18,10 @@ import (
 
 	"android-toolbox/internal/buildinfo"
 )
+
+// checksumsName is the release asset listing every archive's SHA256 (see
+// .github/workflows/release.yml).
+const checksumsName = "SHA256SUMS.txt"
 
 var httpClient = &http.Client{Timeout: 15 * time.Second}
 
@@ -31,6 +37,9 @@ type Release struct {
 type Asset struct {
 	Name string
 	URL  string
+	// ChecksumsURL points at the same release's SHA256SUMS.txt. AssetFor
+	// fills it in; Apply refuses to install without it.
+	ChecksumsURL string
 }
 
 // repoSlug derives "owner/repo" from buildinfo.RepoURL, so the GitHub API
@@ -98,8 +107,15 @@ func AssetFor(rel Release, goos, goarch string) (Asset, error) {
 		ext = "zip"
 	}
 	suffix := fmt.Sprintf("_%s_%s.%s", goos, goarch, ext)
+	checksumsURL := ""
+	for _, a := range rel.Assets {
+		if a.Name == checksumsName {
+			checksumsURL = a.URL
+		}
+	}
 	for _, a := range rel.Assets {
 		if strings.HasPrefix(a.Name, "android-toolbox_") && strings.HasSuffix(a.Name, suffix) {
+			a.ChecksumsURL = checksumsURL
 			return a, nil
 		}
 	}
@@ -114,8 +130,8 @@ func binaryNameFor(goos string) string {
 	return "android-toolbox"
 }
 
-// Apply downloads asset, extracts the android-toolbox binary from it, and
-// replaces exePath with it. goos identifies which binary name to look for
+// Apply downloads asset, verifies it against the release's SHA256SUMS.txt,
+// extracts the android-toolbox binary from it, and replaces exePath with it. goos identifies which binary name to look for
 // inside the archive (see binaryNameFor) - callers pass runtime.GOOS; it's
 // a parameter rather than read directly so tests can exercise both binary
 // name conventions regardless of the host running them.
@@ -138,6 +154,11 @@ func Apply(ctx context.Context, asset Asset, exePath, goos string, progress func
 		return err
 	}
 	defer os.Remove(archivePath)
+
+	if err := verifyChecksum(ctx, archivePath, asset); err != nil {
+		return fmt.Errorf("checksum verification failed: %w", err)
+	}
+	progress("Checksum verified.")
 
 	newBinaryPath := filepath.Join(dir, ".android-toolbox.new")
 	defer os.Remove(newBinaryPath)
@@ -201,6 +222,57 @@ func downloadToTemp(ctx context.Context, url, dir string) (string, error) {
 		return "", fmt.Errorf("download %s failed: %w", url, err)
 	}
 	return tmp.Name(), nil
+}
+
+// verifyChecksum checks the downloaded archive against its entry in the
+// release's SHA256SUMS.txt (lines: "<hex>  <filename>"). A missing file or
+// entry is an error: an update that can't be verified is not installed.
+func verifyChecksum(ctx context.Context, archivePath string, asset Asset) error {
+	if asset.ChecksumsURL == "" {
+		return fmt.Errorf("release has no %s", checksumsName)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.ChecksumsURL, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("download %s failed: %w", checksumsName, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("download %s failed: HTTP %d", checksumsName, resp.StatusCode)
+	}
+	sums, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+
+	expected := ""
+	for _, line := range strings.Split(string(sums), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && fields[1] == asset.Name {
+			expected = strings.ToLower(fields[0])
+			break
+		}
+	}
+	if expected == "" {
+		return fmt.Errorf("no checksum for %s in %s", asset.Name, checksumsName)
+	}
+
+	f, err := os.Open(archivePath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	if actual := hex.EncodeToString(h.Sum(nil)); actual != expected {
+		return fmt.Errorf("checksum mismatch: expected %s, got %s", expected, actual)
+	}
+	return nil
 }
 
 // extractSingleFile pulls exactly the entry named wantName out of a .zip or

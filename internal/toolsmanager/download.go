@@ -82,7 +82,7 @@ func downloadToFileTracked(ctx context.Context, url, dir string, onProgress func
 }
 
 // fetchText downloads a small text resource (e.g. a checksum file) and
-// returns its contents. A failure here is treated as non-fatal by callers.
+// returns its contents.
 func fetchText(ctx context.Context, url string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

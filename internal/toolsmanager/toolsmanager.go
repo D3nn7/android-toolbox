@@ -156,7 +156,7 @@ func (m *Manager) resolveScrcpyVersion(ctx context.Context) string {
 
 // FetchScrcpy downloads and installs the portable scrcpy build for
 // goos/arch, verifying its SHA256 checksum against the release's published
-// SHA256SUMS.txt when that file is reachable.
+// SHA256SUMS.txt. Nothing is installed if that file can't be fetched.
 func (m *Manager) FetchScrcpy(ctx context.Context, goos, arch string, progress ProgressFunc) error {
 	if progress == nil {
 		progress = noopProgress
@@ -175,14 +175,14 @@ func (m *Manager) FetchScrcpy(ctx context.Context, goos, arch string, progress P
 	}
 	defer os.Remove(tmpFile)
 
-	if sums, err := fetchText(ctx, scrcpySumsURL(version)); err == nil {
-		if err := verifySHA256(tmpFile, sums, filename); err != nil {
-			return fmt.Errorf("checksum verification failed: %w", err)
-		}
-		progress("Checksum verified.")
-	} else {
-		progress("Warning: SHA256SUMS.txt not reachable, skipping verification.")
+	sums, err := fetchText(ctx, scrcpySumsURL(version))
+	if err != nil {
+		return fmt.Errorf("could not fetch SHA256SUMS.txt, not installing unverified scrcpy: %w", err)
 	}
+	if err := verifySHA256(tmpFile, sums, filename); err != nil {
+		return fmt.Errorf("checksum verification failed: %w", err)
+	}
+	progress("Checksum verified.")
 
 	key, isZip, err := scrcpyAssetName(goos, arch)
 	if err != nil {
